@@ -13,12 +13,14 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IClaudeProcessService, ClaudeProcessService>();
         services.AddSingleton<IGitService, GitService>();
         services.AddSingleton<IWorkspaceService, WorkspaceService>();
+        services.AddSingleton<IDiagnosticLogger, DiagnosticLogger>();
 
         // ViewModels
         services.AddTransient<MainWindowViewModel>();
         services.AddTransient<ChatViewModel>();
         services.AddTransient<WorkspaceListViewModel>();
         services.AddTransient<SettingsViewModel>();
+        services.AddSingleton<DebugLogViewModel>();
 
         return services;
     }

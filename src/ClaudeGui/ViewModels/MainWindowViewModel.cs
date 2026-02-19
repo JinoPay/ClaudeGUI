@@ -14,6 +14,7 @@ public partial class MainWindowViewModel : ViewModelBase
     private readonly ISettingsService _settingsService;
     private readonly IClaudeProcessService _claudeProcess;
     private readonly IWorkspaceService _workspaceService;
+    private readonly IDiagnosticLogger _diagnosticLogger;
 
     [ObservableProperty]
     private ViewModelBase? _currentPage;
@@ -27,17 +28,25 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     private string? _cliStatusMessage;
 
+    [ObservableProperty]
+    private bool _isDebugPanelVisible;
+
+    [ObservableProperty]
+    private DebugLogViewModel? _debugLogViewModel;
+
     public MainWindowViewModel(
         ISessionService sessionService,
         ISettingsService settingsService,
         IClaudeProcessService claudeProcess,
         IWorkspaceService workspaceService,
-        IGitService gitService)
+        IGitService gitService,
+        IDiagnosticLogger diagnosticLogger)
     {
         _sessionService = sessionService;
         _settingsService = settingsService;
         _claudeProcess = claudeProcess;
         _workspaceService = workspaceService;
+        _diagnosticLogger = diagnosticLogger;
 
         _workspaceList = new WorkspaceListViewModel(workspaceService, sessionService, gitService);
         _workspaceList.SessionSelected += OnSessionSelected;
@@ -136,6 +145,14 @@ public partial class MainWindowViewModel : ViewModelBase
         IsSidebarVisible = !IsSidebarVisible;
     }
 
+    [RelayCommand]
+    private void ToggleDebugPanel()
+    {
+        IsDebugPanelVisible = !IsDebugPanelVisible;
+        if (IsDebugPanelVisible && DebugLogViewModel == null)
+            DebugLogViewModel = new DebugLogViewModel(_diagnosticLogger);
+    }
+
     private void OnSessionArchived(ChatSession archived)
     {
         if (CurrentPage is ChatViewModel chatVm && chatVm.SessionId == archived.Id)
@@ -144,7 +161,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private async void OnSessionSelected(ChatSession session)
     {
-        var chatVm = new ChatViewModel(_claudeProcess, _sessionService, _settingsService, _workspaceService);
+        var chatVm = new ChatViewModel(_claudeProcess, _sessionService, _settingsService, _workspaceService, _diagnosticLogger);
         chatVm.LoadSession(session);
         CurrentPage = chatVm;
 
@@ -154,7 +171,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private async void OnNewChatInWorkspace(Workspace workspace)
     {
-        var chatVm = new ChatViewModel(_claudeProcess, _sessionService, _settingsService, _workspaceService);
+        var chatVm = new ChatViewModel(_claudeProcess, _sessionService, _settingsService, _workspaceService, _diagnosticLogger);
         chatVm.AssignWorkspace(workspace);
         CurrentPage = chatVm;
 

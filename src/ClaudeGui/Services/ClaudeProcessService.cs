@@ -14,6 +14,7 @@ namespace ClaudeGui.Services;
 public class ClaudeProcessService : IClaudeProcessService, IDisposable
 {
     private readonly ISettingsService _settings;
+    private readonly IDiagnosticLogger _logger;
     private Process? _currentProcess;
     private StreamWriter? _stdinWriter;
     private readonly SemaphoreSlim _stdinLock = new(1, 1);
@@ -21,9 +22,10 @@ public class ClaudeProcessService : IClaudeProcessService, IDisposable
 
     public bool IsRunning => _currentProcess is { HasExited: false };
 
-    public ClaudeProcessService(ISettingsService settings)
+    public ClaudeProcessService(ISettingsService settings, IDiagnosticLogger logger)
     {
         _settings = settings;
+        _logger = logger;
     }
 
     public async IAsyncEnumerable<ClaudeStreamEvent> SendPromptAsync(
@@ -56,12 +58,15 @@ public class ClaudeProcessService : IClaudeProcessService, IDisposable
         var process = new Process { StartInfo = psi };
         _currentProcess = process;
 
+        _logger.Log("PROCESS", $"Starting: {psi.FileName} {args}");
+
         bool started = false;
         string? startError = null;
         try
         {
             process.Start();
             started = true;
+            _logger.Log("PROCESS", $"Started PID={process.Id}");
         }
         catch (Exception ex)
         {
@@ -97,6 +102,7 @@ public class ClaudeProcessService : IClaudeProcessService, IDisposable
                 while (await errReader.ReadLineAsync(ct) is { } errLine)
                 {
                     stderrBuilder.AppendLine(errLine);
+                    _logger.Log("STDERR", errLine);
                 }
             }
             catch (OperationCanceledException) { }
@@ -125,23 +131,29 @@ public class ClaudeProcessService : IClaudeProcessService, IDisposable
             if (string.IsNullOrWhiteSpace(line))
                 continue;
 
+            _logger.LogRawLine(line);
+
             ClaudeStreamEvent? evt;
             try
             {
                 evt = JsonSerializer.Deserialize<ClaudeStreamEvent>(line);
             }
-            catch (JsonException)
+            catch (JsonException ex)
             {
+                _logger.LogJsonError(line, ex);
                 continue;
             }
 
             if (evt != null)
             {
+                _logger.LogEvent(evt.Type, evt.Subtype);
                 if (evt.Type == "result")
                     receivedResult = true;
                 yield return evt;
             }
         }
+
+        _logger.Log("STREAM", "EOF reached");
 
         // Clean up stdin
         CloseStdin();
@@ -157,6 +169,9 @@ public class ClaudeProcessService : IClaudeProcessService, IDisposable
         {
             // Expected on cancel
         }
+
+        if (process.HasExited)
+            _logger.Log("PROCESS", $"Exited with code {process.ExitCode}");
 
         // If no result event was received and process exited with error, yield stderr as error
         if (!receivedResult && process.HasExited && process.ExitCode != 0)

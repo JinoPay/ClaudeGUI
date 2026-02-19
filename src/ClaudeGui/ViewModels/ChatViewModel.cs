@@ -18,6 +18,7 @@ public partial class ChatViewModel : ViewModelBase
     private readonly ISessionService _sessionService;
     private readonly ISettingsService _settingsService;
     private readonly IWorkspaceService _workspaceService;
+    private readonly IDiagnosticLogger _logger;
     private ChatSession _session;
     private string _toolInputAccumulator = string.Empty;
     private string? _currentToolUseId;
@@ -79,12 +80,14 @@ public partial class ChatViewModel : ViewModelBase
         IClaudeProcessService claude,
         ISessionService sessionService,
         ISettingsService settingsService,
-        IWorkspaceService workspaceService)
+        IWorkspaceService workspaceService,
+        IDiagnosticLogger logger)
     {
         _claude = claude;
         _sessionService = sessionService;
         _settingsService = settingsService;
         _workspaceService = workspaceService;
+        _logger = logger;
         _session = new ChatSession();
         SelectedModel = settingsService.Current.Model;
         SelectedPermissionMode = settingsService.Current.PermissionMode;
@@ -409,6 +412,12 @@ public partial class ChatViewModel : ViewModelBase
 
     private void ProcessStreamEvent(ClaudeStreamEvent evt, ChatMessageViewModel assistantVm)
     {
+        if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => ProcessStreamEvent(evt, assistantVm));
+            return;
+        }
+
         switch (evt.Type)
         {
             case "system" when evt.Subtype == "init":
@@ -497,6 +506,10 @@ public partial class ChatViewModel : ViewModelBase
                     assistantVm.SetCost(evt.TotalCostUsd.Value);
                 if (evt.IsError == true && evt.ResultText != null)
                     ErrorMessage = evt.ResultText;
+                break;
+
+            default:
+                _logger.Log("UNHANDLED", $"type={evt.Type} subtype={evt.Subtype}");
                 break;
         }
     }

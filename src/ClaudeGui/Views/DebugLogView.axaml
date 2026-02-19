@@ -1,0 +1,44 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ClaudeGui.ViewModels"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="400"
+             x:Class="ClaudeGui.Views.DebugLogView"
+             x:DataType="vm:DebugLogViewModel">
+
+    <DockPanel>
+        <!-- Header with counts and clear button -->
+        <Border DockPanel.Dock="Top" Padding="8" Background="{DynamicResource SystemAltHighColor}">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+                    <TextBlock Text="디버그 로그" FontWeight="Bold" FontSize="14"/>
+                    <TextBlock VerticalAlignment="Center">
+                        <Run Text="이벤트: "/>
+                        <Run Text="{Binding EventCount}"/>
+                    </TextBlock>
+                    <TextBlock VerticalAlignment="Center" Foreground="OrangeRed">
+                        <Run Text="JSON 오류: "/>
+                        <Run Text="{Binding JsonErrorCount}"/>
+                    </TextBlock>
+                </StackPanel>
+                <Button Grid.Column="1" Content="지우기"
+                        Command="{Binding ClearLogCommand}"
+                        Padding="12,4"/>
+            </Grid>
+        </Border>
+
+        <!-- Log entries -->
+        <ListBox ItemsSource="{Binding LogEntries}"
+                 x:Name="LogListBox"
+                 FontFamily="Consolas, Courier New, monospace"
+                 FontSize="11"
+                 Padding="4">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <TextBlock Text="{Binding}" TextWrapping="NoWrap"/>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</UserControl>

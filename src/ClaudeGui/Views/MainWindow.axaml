@@ -21,14 +21,20 @@
             <DockPanel>
                 <!-- Top: Action buttons -->
                 <StackPanel DockPanel.Dock="Top" Margin="8" Spacing="4">
-                    <Grid ColumnDefinitions="*,*">
+                    <Grid ColumnDefinitions="*,*,*">
                         <Button Grid.Column="0" Content="설정"
                                 Command="{Binding OpenSettingsCommand}"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Center"
                                 Padding="0,6"
                                 Margin="0,0,2,0"/>
-                        <Button Grid.Column="1" Content="사이드바"
+                        <Button Grid.Column="1" Content="디버그"
+                                Command="{Binding ToggleDebugPanelCommand}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
+                                Padding="0,6"
+                                Margin="2,0,2,0"/>
+                        <Button Grid.Column="2" Content="사이드바"
                                 Command="{Binding ToggleSidebarCommand}"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Center"
@@ -52,6 +58,14 @@
                     Background="#44FFAA00" Padding="12,8"
                     IsVisible="{Binding CliStatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                 <TextBlock Text="{Binding CliStatusMessage}" TextWrapping="Wrap" Foreground="#FFCC8800"/>
+            </Border>
+
+            <!-- Debug Panel (bottom dock) -->
+            <Border DockPanel.Dock="Bottom" Height="250"
+                    IsVisible="{Binding IsDebugPanelVisible}"
+                    BorderBrush="{DynamicResource SystemBaseMediumLowColor}"
+                    BorderThickness="0,1,0,0">
+                <ContentControl Content="{Binding DebugLogViewModel}" />
             </Border>
 
             <Panel>
