@@ -21,13 +21,7 @@
             <DockPanel>
                 <!-- Top: Action buttons -->
                 <StackPanel DockPanel.Dock="Top" Margin="8" Spacing="4">
-                    <Button Content="+ 새 채팅"
-                            Command="{Binding NewChatCommand}"
-                            HorizontalAlignment="Stretch"
-                            HorizontalContentAlignment="Center"
-                            Padding="0,8"
-                            Classes="accent"/>
-                    <Grid ColumnDefinitions="*,*" Margin="0,2,0,0">
+                    <Grid ColumnDefinitions="*,*">
                         <Button Grid.Column="0" Content="설정"
                                 Command="{Binding OpenSettingsCommand}"
                                 HorizontalAlignment="Stretch"

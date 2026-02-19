@@ -14,6 +14,6 @@ public class ChatSession
     public string? WorkingDirectory { get; set; }
     public string? ModelOverride { get; set; }
     public string? PermissionModeOverride { get; set; }
-    public string? WorkspaceId { get; set; }
+    public string WorkspaceId { get; set; } = string.Empty;
     public bool IsArchived { get; set; }
 }

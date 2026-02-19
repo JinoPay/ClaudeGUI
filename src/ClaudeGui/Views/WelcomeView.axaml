@@ -1,0 +1,20 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ClaudeGui.ViewModels"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
+             x:Class="ClaudeGui.Views.WelcomeView"
+             x:DataType="vm:WelcomeViewModel">
+
+    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+        <TextBlock Text="Claude Code GUI"
+                   FontSize="28" FontWeight="Bold"
+                   HorizontalAlignment="Center"
+                   Opacity="0.8"/>
+        <TextBlock Text="사이드바에서 워크스페이스를 추가하세요"
+                   FontSize="16"
+                   HorizontalAlignment="Center"
+                   Opacity="0.5"/>
+    </StackPanel>
+</UserControl>

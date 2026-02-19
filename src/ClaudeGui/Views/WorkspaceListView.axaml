@@ -189,51 +189,6 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <!-- Separator before unassigned -->
-                <Separator Margin="4,8" IsVisible="{Binding UnassignedSessions.Count}"/>
-
-                <!-- Unassigned sessions -->
-                <Expander IsExpanded="{Binding IsUnassignedExpanded}"
-                          Padding="4" Margin="0,2"
-                          IsVisible="{Binding UnassignedSessions.Count}">
-                    <Expander.Header>
-                        <TextBlock Text="미분류 채팅" FontWeight="SemiBold" FontSize="13" Opacity="0.7"/>
-                    </Expander.Header>
-                    <ItemsControl ItemsSource="{Binding UnassignedSessions}" Margin="8,0,0,0">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate DataType="vm:SessionItemViewModel">
-                                <Button HorizontalAlignment="Stretch"
-                                        HorizontalContentAlignment="Left"
-                                        Background="Transparent"
-                                        Padding="8,4" Margin="0,1"
-                                        Opacity="{Binding DisplayOpacity}"
-                                        Click="OnSessionClick">
-                                    <Button.ContextMenu>
-                                        <ContextMenu>
-                                            <MenuItem Header="{Binding ArchiveMenuText}"
-                                                      Click="OnArchiveSessionClick"/>
-                                            <MenuItem Header="삭제"
-                                                      Click="OnDeleteSessionClick"/>
-                                        </ContextMenu>
-                                    </Button.ContextMenu>
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding Name}"
-                                                   FontSize="12"
-                                                   TextTrimming="CharacterEllipsis"
-                                                   MaxLines="1"/>
-                                        <TextBlock Text="{Binding Preview}"
-                                                   FontSize="11" Opacity="0.6"
-                                                   TextTrimming="CharacterEllipsis"
-                                                   MaxLines="1" Margin="0,1,0,0"/>
-                                        <TextBlock Text="{Binding TimeAgo}"
-                                                   FontSize="10" Opacity="0.4"
-                                                   Margin="0,1,0,0"/>
-                                    </StackPanel>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </Expander>
             </StackPanel>
         </ScrollViewer>
 

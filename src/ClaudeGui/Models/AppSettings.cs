@@ -14,5 +14,5 @@ public class AppSettings
     public int? MaxTurns { get; set; }
     public double? MaxBudgetUsd { get; set; }
     public string Language { get; set; } = "ko";
-    public List<string> RecentDirectories { get; set; } = new();
+    public string? LastActiveWorkspaceId { get; set; }
 }

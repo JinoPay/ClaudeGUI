@@ -17,7 +17,6 @@ public static class ServiceCollectionExtensions
         // ViewModels
         services.AddTransient<MainWindowViewModel>();
         services.AddTransient<ChatViewModel>();
-        services.AddTransient<SessionListViewModel>();
         services.AddTransient<WorkspaceListViewModel>();
         services.AddTransient<SettingsViewModel>();
 

@@ -22,10 +22,6 @@ public partial class MainWindow : Window
         {
             switch (e.Key)
             {
-                case Key.N:
-                    vm.NewChatCommand.Execute(null);
-                    e.Handled = true;
-                    break;
                 case Key.OemComma:
                     vm.OpenSettingsCommand.Execute(null);
                     e.Handled = true;

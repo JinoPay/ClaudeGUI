@@ -52,13 +52,4 @@ public class SettingsService : ISettingsService
         var json = JsonSerializer.Serialize(Current, JsonOptions);
         await File.WriteAllTextAsync(SettingsFilePath, json);
     }
-
-    public async Task AddRecentDirectoryAsync(string path)
-    {
-        Current.RecentDirectories.Remove(path);
-        Current.RecentDirectories.Insert(0, path);
-        if (Current.RecentDirectories.Count > 10)
-            Current.RecentDirectories.RemoveRange(10, Current.RecentDirectories.Count - 10);
-        await SaveAsync();
-    }
 }

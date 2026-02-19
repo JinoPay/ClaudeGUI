@@ -52,7 +52,7 @@ public class SessionService : ISessionService
         return sessions.OrderByDescending(s => s.UpdatedAt).ToList();
     }
 
-    public async Task<ChatSession> CreateSessionAsync(string? name = null, string? workingDirectory = null, string? workspaceId = null)
+    public async Task<ChatSession> CreateSessionAsync(string workspaceId, string? name = null, string? workingDirectory = null)
     {
         var session = new ChatSession
         {
@@ -102,7 +102,7 @@ public class SessionService : ISessionService
         return Task.CompletedTask;
     }
 
-    public async Task<List<ChatSession>> GetSessionsByWorkspaceAsync(string? workspaceId)
+    public async Task<List<ChatSession>> GetSessionsByWorkspaceAsync(string workspaceId)
     {
         var all = await GetAllSessionsAsync();
         return all.Where(s => s.WorkspaceId == workspaceId).ToList();

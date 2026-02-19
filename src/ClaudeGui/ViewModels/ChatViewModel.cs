@@ -41,9 +41,6 @@ public partial class ChatViewModel : ViewModelBase
     private string _selectedPermissionMode = "default";
 
     [ObservableProperty]
-    private ObservableCollection<string> _recentDirectories = new();
-
-    [ObservableProperty]
     private string? _workspaceId;
 
     [ObservableProperty]
@@ -65,20 +62,26 @@ public partial class ChatViewModel : ViewModelBase
         _settingsService = settingsService;
         _workspaceService = workspaceService;
         _session = new ChatSession();
-        WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         SelectedModel = settingsService.Current.Model;
         SelectedPermissionMode = settingsService.Current.PermissionMode;
-
-        foreach (var dir in settingsService.Current.RecentDirectories)
-            RecentDirectories.Add(dir);
     }
 
-    public void LoadSession(ChatSession session)
+    public async void LoadSession(ChatSession session)
     {
         _session = session;
-        WorkingDirectory = session.WorkingDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         WorkspaceId = session.WorkspaceId;
         Messages.Clear();
+
+        var workspace = await _workspaceService.GetWorkspaceAsync(session.WorkspaceId);
+        if (workspace != null)
+        {
+            WorkspaceName = workspace.Name;
+            WorkingDirectory = workspace.WorktreePath ?? workspace.RootPath;
+        }
+        else
+        {
+            WorkingDirectory = session.WorkingDirectory ?? string.Empty;
+        }
 
         if (session.ModelOverride != null)
             SelectedModel = session.ModelOverride;
@@ -98,27 +101,6 @@ public partial class ChatViewModel : ViewModelBase
         _session.WorkspaceId = workspace.Id;
         WorkingDirectory = workspace.WorktreePath ?? workspace.RootPath;
         _session.WorkingDirectory = WorkingDirectory;
-    }
-
-    public async void SetWorkingDirectory(string path)
-    {
-        WorkingDirectory = path;
-        _session.WorkingDirectory = path;
-        await _settingsService.AddRecentDirectoryAsync(path);
-
-        RecentDirectories.Clear();
-        foreach (var dir in _settingsService.Current.RecentDirectories)
-            RecentDirectories.Add(dir);
-
-        // 자동 워크스페이스 연결
-        try
-        {
-            var workspace = await _workspaceService.CreateWorkspaceAsync(path);
-            WorkspaceId = workspace.Id;
-            WorkspaceName = workspace.Name;
-            _session.WorkspaceId = workspace.Id;
-        }
-        catch { }  // 실패 시 미분류로 유지
     }
 
     [RelayCommand]

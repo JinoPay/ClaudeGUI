@@ -1,3 +1,5 @@
+using System;
+using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -45,17 +47,31 @@ public partial class MainWindowViewModel : ViewModelBase
     public async Task InitializeAsync()
     {
         await _settingsService.LoadAsync();
-
-        // Create initial chat after settings are loaded so RecentDirectories are available
-        if (CurrentPage == null)
-        {
-            var chatVm = new ChatViewModel(_claudeProcess, _sessionService, _settingsService, _workspaceService);
-            CurrentPage = chatVm;
-        }
-
+        await MigrateUnassignedSessionsAsync();
         await WorkspaceList.LoadAsync();
 
-        // Check CLI availability
+        var lastId = _settingsService.Current.LastActiveWorkspaceId;
+        if (lastId != null)
+        {
+            var ws = await _workspaceService.GetWorkspaceAsync(lastId);
+            if (ws != null)
+            {
+                OnNewChatInWorkspace(ws);
+                await CheckCliAsync();
+                return;
+            }
+        }
+
+        if (WorkspaceList.Workspaces.Count > 0)
+            OnNewChatInWorkspace(WorkspaceList.Workspaces[0].Workspace);
+        else
+            CurrentPage = new WelcomeViewModel();
+
+        await CheckCliAsync();
+    }
+
+    private async Task CheckCliAsync()
+    {
         var (available, version, error) = await ClaudeCliHealthCheck.CheckAsync(
             _settingsService.Current.ClaudeCliPath);
 
@@ -65,12 +81,46 @@ public partial class MainWindowViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
-    private void NewChat()
+    private Workspace? _defaultWorkspaceCache;
+
+    private async Task MigrateUnassignedSessionsAsync()
     {
-        var chatVm = new ChatViewModel(_claudeProcess, _sessionService, _settingsService, _workspaceService);
-        CurrentPage = chatVm;
-        WorkspaceList.SelectedSession = null;
+        var allSessions = await _sessionService.GetAllSessionsAsync();
+        var unassigned = allSessions.Where(s => string.IsNullOrEmpty(s.WorkspaceId)).ToList();
+
+        if (unassigned.Count == 0) return;
+
+        _defaultWorkspaceCache = null;
+
+        foreach (var session in unassigned)
+        {
+            if (!string.IsNullOrEmpty(session.WorkingDirectory))
+            {
+                try
+                {
+                    var workspace = await _workspaceService.CreateWorkspaceAsync(session.WorkingDirectory);
+                    session.WorkspaceId = workspace.Id;
+                }
+                catch
+                {
+                    session.WorkspaceId = (await GetOrCreateDefaultWorkspaceAsync()).Id;
+                }
+            }
+            else
+            {
+                session.WorkspaceId = (await GetOrCreateDefaultWorkspaceAsync()).Id;
+            }
+
+            await _sessionService.SaveSessionAsync(session);
+        }
+    }
+
+    private async Task<Workspace> GetOrCreateDefaultWorkspaceAsync()
+    {
+        if (_defaultWorkspaceCache != null) return _defaultWorkspaceCache;
+        var homePath = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        _defaultWorkspaceCache = await _workspaceService.CreateWorkspaceAsync(homePath, "기본 워크스페이스");
+        return _defaultWorkspaceCache;
     }
 
     [RelayCommand]
@@ -85,17 +135,23 @@ public partial class MainWindowViewModel : ViewModelBase
         IsSidebarVisible = !IsSidebarVisible;
     }
 
-    private void OnSessionSelected(ChatSession session)
+    private async void OnSessionSelected(ChatSession session)
     {
         var chatVm = new ChatViewModel(_claudeProcess, _sessionService, _settingsService, _workspaceService);
         chatVm.LoadSession(session);
         CurrentPage = chatVm;
+
+        _settingsService.Current.LastActiveWorkspaceId = session.WorkspaceId;
+        await _settingsService.SaveAsync();
     }
 
-    private void OnNewChatInWorkspace(Workspace workspace)
+    private async void OnNewChatInWorkspace(Workspace workspace)
     {
         var chatVm = new ChatViewModel(_claudeProcess, _sessionService, _settingsService, _workspaceService);
         chatVm.AssignWorkspace(workspace);
         CurrentPage = chatVm;
+
+        _settingsService.Current.LastActiveWorkspaceId = workspace.Id;
+        await _settingsService.SaveAsync();
     }
 }

@@ -20,13 +20,7 @@ public partial class WorkspaceListViewModel : ViewModelBase
     private ObservableCollection<WorkspaceItemViewModel> _workspaces = new();
 
     [ObservableProperty]
-    private ObservableCollection<SessionItemViewModel> _unassignedSessions = new();
-
-    [ObservableProperty]
     private SessionItemViewModel? _selectedSession;
-
-    [ObservableProperty]
-    private bool _isUnassignedExpanded = true;
 
     [ObservableProperty]
     private bool _showArchived;
@@ -69,7 +63,6 @@ public partial class WorkspaceListViewModel : ViewModelBase
         var allSessions = ShowArchived ? allSessionsRaw : allSessionsRaw.Where(s => !s.IsArchived).ToList();
 
         Workspaces.Clear();
-        UnassignedSessions.Clear();
 
         // Build root workspaces (no parent)
         var roots = allWorkspaces.Where(w => w.ParentWorkspaceId == null).ToList();
@@ -95,11 +88,6 @@ public partial class WorkspaceListViewModel : ViewModelBase
 
             Workspaces.Add(vm);
         }
-
-        // Unassigned sessions (no workspace)
-        var unassigned = allSessions.Where(s => s.WorkspaceId == null).ToList();
-        foreach (var s in unassigned)
-            UnassignedSessions.Add(new SessionItemViewModel(s));
     }
 
     partial void OnSelectedSessionChanged(SessionItemViewModel? value)
@@ -148,12 +136,9 @@ public partial class WorkspaceListViewModel : ViewModelBase
 
         await _workspaceService.DeleteWorkspaceAsync(item.Workspace.Id);
 
-        // Move sessions to unassigned
+        // Delete sessions belonging to this workspace
         foreach (var session in item.Sessions)
-        {
-            session.Session.WorkspaceId = null;
-            await _sessionService.SaveSessionAsync(session.Session);
-        }
+            await _sessionService.DeleteSessionAsync(session.Session.Id);
 
         await LoadAsync();
     }
@@ -221,36 +206,22 @@ public partial class WorkspaceListViewModel : ViewModelBase
 
             if (!found)
             {
-                // Check unassigned
-                var existing = UnassignedSessions.FirstOrDefault(s => s.Session.Id == session.Id);
-                if (existing != null)
+                // New session with workspace - need to place it correctly
+                var ws = Workspaces.FirstOrDefault(w => w.Workspace.Id == session.WorkspaceId);
+                if (ws != null)
                 {
-                    UnassignedSessions.Remove(existing);
-                }
-
-                if (session.WorkspaceId == null)
-                {
-                    UnassignedSessions.Insert(0, new SessionItemViewModel(session));
+                    ws.Sessions.Insert(0, new SessionItemViewModel(session));
                 }
                 else
                 {
-                    // New session with workspace - need to place it correctly
-                    var ws = Workspaces.FirstOrDefault(w => w.Workspace.Id == session.WorkspaceId);
-                    if (ws != null)
+                    // Check worktrees
+                    foreach (var rootWs in Workspaces)
                     {
-                        ws.Sessions.Insert(0, new SessionItemViewModel(session));
-                    }
-                    else
-                    {
-                        // Check worktrees
-                        foreach (var rootWs in Workspaces)
+                        var wt = rootWs.Worktrees.FirstOrDefault(w => w.Workspace.Id == session.WorkspaceId);
+                        if (wt != null)
                         {
-                            var wt = rootWs.Worktrees.FirstOrDefault(w => w.Workspace.Id == session.WorkspaceId);
-                            if (wt != null)
-                            {
-                                wt.Sessions.Insert(0, new SessionItemViewModel(session));
-                                break;
-                            }
+                            wt.Sessions.Insert(0, new SessionItemViewModel(session));
+                            break;
                         }
                     }
                 }
