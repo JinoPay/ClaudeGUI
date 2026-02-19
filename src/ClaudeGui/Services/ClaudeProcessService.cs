@@ -176,6 +176,104 @@ public class ClaudeProcessService : IClaudeProcessService, IDisposable
         Interlocked.CompareExchange(ref _currentProcess, null, process);
     }
 
+    public async Task<string?> SendOneShotPromptAsync(
+        string prompt,
+        string? workingDirectory = null,
+        string? model = null,
+        CancellationToken cancellationToken = default)
+    {
+        var escapedPrompt = prompt.Replace("\\", "\\\\").Replace("\"", "\\\"");
+        var args = $"-p \"{escapedPrompt}\" --output-format stream-json --max-turns 1";
+
+        if (!string.IsNullOrEmpty(model))
+            args += $" --model {model}";
+
+        var psi = new ProcessStartInfo
+        {
+            FileName = _settings.Current.ClaudeCliPath,
+            Arguments = args,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            RedirectStandardInput = false,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WorkingDirectory = workingDirectory ?? Environment.CurrentDirectory,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8
+        };
+
+        using var process = new Process { StartInfo = psi };
+
+        try
+        {
+            process.Start();
+        }
+        catch
+        {
+            return null;
+        }
+
+        var resultText = new StringBuilder();
+
+        using var reader = process.StandardOutput;
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            string? line;
+            try
+            {
+                line = await reader.ReadLineAsync(cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+
+            if (line is null) break;
+            if (string.IsNullOrWhiteSpace(line)) continue;
+
+            try
+            {
+                var evt = JsonSerializer.Deserialize<ClaudeStreamEvent>(line);
+                if (evt == null) continue;
+
+                if (evt.Type == "assistant" && evt.Content != null)
+                {
+                    foreach (var c in evt.Content)
+                    {
+                        if (c.Type == "text" && c.Text != null)
+                            resultText.Append(c.Text);
+                    }
+                }
+
+                if (evt.Type == "result" && evt.ResultText != null && evt.IsError != true)
+                {
+                    if (resultText.Length == 0)
+                        resultText.Append(evt.ResultText);
+                }
+            }
+            catch (JsonException)
+            {
+                continue;
+            }
+        }
+
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            if (!process.HasExited)
+            {
+                try { process.Kill(entireProcessTree: true); }
+                catch { /* ignore */ }
+            }
+        }
+
+        var result = resultText.ToString().Trim();
+        return string.IsNullOrEmpty(result) ? null : result;
+    }
+
     public async Task SendStdinMessageAsync(string jsonLine)
     {
         await _stdinLock.WaitAsync();

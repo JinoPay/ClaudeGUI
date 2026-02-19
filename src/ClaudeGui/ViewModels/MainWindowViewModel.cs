@@ -42,6 +42,7 @@ public partial class MainWindowViewModel : ViewModelBase
         _workspaceList = new WorkspaceListViewModel(workspaceService, sessionService, gitService);
         _workspaceList.SessionSelected += OnSessionSelected;
         _workspaceList.NewChatInWorkspaceRequested += OnNewChatInWorkspace;
+        _workspaceList.SessionArchived += OnSessionArchived;
     }
 
     public async Task InitializeAsync()
@@ -133,6 +134,12 @@ public partial class MainWindowViewModel : ViewModelBase
     private void ToggleSidebar()
     {
         IsSidebarVisible = !IsSidebarVisible;
+    }
+
+    private void OnSessionArchived(ChatSession archived)
+    {
+        if (CurrentPage is ChatViewModel chatVm && chatVm.SessionId == archived.Id)
+            CurrentPage = new WelcomeViewModel();
     }
 
     private async void OnSessionSelected(ChatSession session)

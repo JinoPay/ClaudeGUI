@@ -26,6 +26,7 @@ public partial class WorkspaceListViewModel : ViewModelBase
     private bool _showArchived;
 
     public event Action<ChatSession>? SessionSelected;
+    public event Action<ChatSession>? SessionArchived;
     public event Action<Workspace>? NewChatInWorkspaceRequested;
 
     public WorkspaceListViewModel(
@@ -53,6 +54,10 @@ public partial class WorkspaceListViewModel : ViewModelBase
 
         item.Session.IsArchived = !item.Session.IsArchived;
         await _sessionService.SaveSessionAsync(item.Session);
+
+        if (item.Session.IsArchived)
+            SessionArchived?.Invoke(item.Session);
+
         await LoadAsync();
     }
 

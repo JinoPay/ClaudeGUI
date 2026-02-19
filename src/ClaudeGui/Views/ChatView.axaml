@@ -50,6 +50,31 @@
                               SelectedItem="{Binding SelectedPermissionMode}"
                               MinWidth="100" Padding="6,3" FontSize="12"/>
                 </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="모드:" VerticalAlignment="Center" Opacity="0.7" FontSize="12"/>
+                    <ComboBox ItemsSource="{Binding WorktreeModeOptions}"
+                              SelectedItem="{Binding SelectedWorktreeMode}"
+                              IsEnabled="{Binding IsWorktreeSelectorEnabled}"
+                              MinWidth="140" Padding="6,3" FontSize="12">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding DisplayName}"/>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6"
+                            IsVisible="{Binding IsNewWorktreeInputVisible}">
+                    <TextBox Text="{Binding NewWorktreeBranchName, Mode=TwoWay}"
+                             Watermark="브랜치 이름..."
+                             MinWidth="120" Padding="6,3" FontSize="12"/>
+                    <Button Content="생성"
+                            Command="{Binding CreateNewWorktreeCommand}"
+                            Padding="8,3" FontSize="12"/>
+                    <Button Content="취소"
+                            Command="{Binding CancelNewWorktreeCommand}"
+                            Padding="8,3" FontSize="12"/>
+                </StackPanel>
             </StackPanel>
         </Border>
 

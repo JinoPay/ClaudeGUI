@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -52,6 +53,23 @@ public partial class ChatViewModel : ViewModelBase
     [ObservableProperty]
     private string? _workspaceName;
 
+    // Worktree mode
+    [ObservableProperty]
+    private ObservableCollection<WorktreeModeItem> _worktreeModeOptions = new();
+
+    [ObservableProperty]
+    private WorktreeModeItem? _selectedWorktreeMode;
+
+    [ObservableProperty]
+    private bool _isWorktreeSelectorEnabled = true;
+
+    [ObservableProperty]
+    private bool _isNewWorktreeInputVisible;
+
+    [ObservableProperty]
+    private string _newWorktreeBranchName = string.Empty;
+
+    public string SessionId => _session.Id;
     public string SessionName => _session.Name;
 
     public List<string> ModelOptions { get; } = new() { "sonnet", "opus", "haiku" };
@@ -98,15 +116,132 @@ public partial class ChatViewModel : ViewModelBase
             Messages.Add(new ChatMessageViewModel(msg));
 
         OnPropertyChanged(nameof(SessionName));
+
+        IsWorktreeSelectorEnabled = session.Messages.Count == 0;
+        await LoadWorktreeOptionsAsync();
     }
 
-    public void AssignWorkspace(Workspace workspace)
+    public async void AssignWorkspace(Workspace workspace)
     {
         WorkspaceId = workspace.Id;
         WorkspaceName = workspace.Name;
         _session.WorkspaceId = workspace.Id;
         WorkingDirectory = workspace.WorktreePath ?? workspace.RootPath;
         _session.WorkingDirectory = WorkingDirectory;
+
+        await LoadWorktreeOptionsAsync();
+    }
+
+    partial void OnSelectedWorktreeModeChanged(WorktreeModeItem? value)
+    {
+        if (value == null) return;
+
+        if (value.IsNewWorktreeOption)
+        {
+            IsNewWorktreeInputVisible = true;
+            return;
+        }
+
+        IsNewWorktreeInputVisible = false;
+
+        if (value.WorktreePath != null)
+        {
+            WorkingDirectory = value.WorktreePath;
+            _session.WorkingDirectory = value.WorktreePath;
+        }
+    }
+
+    private async Task LoadWorktreeOptionsAsync()
+    {
+        WorktreeModeOptions.Clear();
+
+        if (string.IsNullOrEmpty(WorkspaceId)) return;
+
+        var workspace = await _workspaceService.GetWorkspaceAsync(WorkspaceId);
+        if (workspace == null) return;
+
+        // Find the root workspace (in case we're in a worktree)
+        var rootWorkspace = workspace;
+        if (workspace.ParentWorkspaceId != null)
+        {
+            var parent = await _workspaceService.GetWorkspaceAsync(workspace.ParentWorkspaceId);
+            if (parent != null) rootWorkspace = parent;
+        }
+
+        var normalItem = new WorktreeModeItem
+        {
+            DisplayName = "일반 모드",
+            WorktreePath = rootWorkspace.RootPath,
+            IsNormalMode = true
+        };
+        WorktreeModeOptions.Add(normalItem);
+
+        if (rootWorkspace.IsGitRepo)
+        {
+            var allWorkspaces = await _workspaceService.GetAllWorkspacesAsync();
+            var worktrees = allWorkspaces
+                .Where(w => w.ParentWorkspaceId == rootWorkspace.Id && w.Type == WorkspaceType.GitWorktree)
+                .ToList();
+
+            foreach (var wt in worktrees)
+            {
+                WorktreeModeOptions.Add(new WorktreeModeItem
+                {
+                    DisplayName = $"워크트리: {wt.GitBranch}",
+                    WorktreePath = wt.WorktreePath ?? wt.RootPath,
+                    WorkspaceId = wt.Id
+                });
+            }
+
+            WorktreeModeOptions.Add(new WorktreeModeItem
+            {
+                DisplayName = "새 워크트리...",
+                IsNewWorktreeOption = true
+            });
+        }
+
+        // Select the item matching current WorkingDirectory
+        SelectedWorktreeMode = WorktreeModeOptions.FirstOrDefault(o =>
+            o.WorktreePath != null &&
+            string.Equals(o.WorktreePath, WorkingDirectory, StringComparison.OrdinalIgnoreCase))
+            ?? WorktreeModeOptions.FirstOrDefault();
+    }
+
+    [RelayCommand]
+    private async Task CreateNewWorktree()
+    {
+        if (string.IsNullOrWhiteSpace(NewWorktreeBranchName) || string.IsNullOrEmpty(WorkspaceId))
+            return;
+
+        try
+        {
+            var workspace = await _workspaceService.GetWorkspaceAsync(WorkspaceId);
+            if (workspace == null) return;
+
+            var parentId = workspace.ParentWorkspaceId ?? workspace.Id;
+
+            var newWt = await _workspaceService.CreateWorktreeAsync(parentId, NewWorktreeBranchName);
+
+            IsNewWorktreeInputVisible = false;
+            NewWorktreeBranchName = string.Empty;
+
+            await LoadWorktreeOptionsAsync();
+            SelectedWorktreeMode = WorktreeModeOptions.FirstOrDefault(o => o.WorkspaceId == newWt.Id);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"워크트리 생성 실패: {ex.Message}";
+            SelectedWorktreeMode = WorktreeModeOptions.FirstOrDefault(o => o.IsNormalMode);
+            IsNewWorktreeInputVisible = false;
+        }
+    }
+
+    [RelayCommand]
+    private void CancelNewWorktree()
+    {
+        IsNewWorktreeInputVisible = false;
+        NewWorktreeBranchName = string.Empty;
+        SelectedWorktreeMode = WorktreeModeOptions.FirstOrDefault(o => o.IsNormalMode);
     }
 
     [RelayCommand]
@@ -124,11 +259,12 @@ public partial class ChatViewModel : ViewModelBase
         _session.Messages.Add(userMsg);
         Messages.Add(new ChatMessageViewModel(userMsg));
 
-        // Auto-name session from first prompt
+        // Auto-name session from first prompt and lock worktree selector
         if (_session.Messages.Count == 1)
         {
             _session.Name = userPrompt.Length > 50 ? userPrompt[..50] + "..." : userPrompt;
             OnPropertyChanged(nameof(SessionName));
+            IsWorktreeSelectorEnabled = false;
         }
 
         // Store per-session overrides
@@ -192,6 +328,48 @@ public partial class ChatViewModel : ViewModelBase
             IsProcessing = false;
             _session.UpdatedAt = DateTime.UtcNow;
             await _sessionService.SaveSessionAsync(_session);
+
+            // Generate AI title after first exchange (1 user + 1 assistant = 2 messages)
+            if (_session.Messages.Count == 2)
+                GenerateTitleAsync();
+        }
+    }
+
+    private async void GenerateTitleAsync()
+    {
+        try
+        {
+            var userMsg = _session.Messages.Count > 0 ? _session.Messages[0] : null;
+            var assistantMsg = _session.Messages.Count > 1 ? _session.Messages[1] : null;
+
+            if (userMsg == null || assistantMsg == null) return;
+
+            var userContent = userMsg.Content.Length > 200 ? userMsg.Content[..200] : userMsg.Content;
+            var assistantContent = assistantMsg.Content.Length > 300 ? assistantMsg.Content[..300] : assistantMsg.Content;
+
+            var titlePrompt = $"다음 대화를 한 줄로 요약해서 제목을 만들어줘. 반드시 20자 이내로, 제목만 출력해. 따옴표나 부가 설명 없이 제목 텍스트만 출력해.\n\n사용자: {userContent}\n\n어시스턴트: {assistantContent}";
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var title = await _claude.SendOneShotPromptAsync(
+                titlePrompt,
+                workingDirectory: WorkingDirectory,
+                model: "haiku",
+                cancellationToken: cts.Token);
+
+            if (!string.IsNullOrWhiteSpace(title))
+            {
+                title = title.Trim().Trim('"', '\'', '\n', '\r');
+                if (title.Length > 30)
+                    title = title[..30] + "...";
+
+                _session.Name = title;
+                OnPropertyChanged(nameof(SessionName));
+                await _sessionService.SaveSessionAsync(_session);
+            }
+        }
+        catch
+        {
+            // Title generation is best-effort; keep the original truncated title
         }
     }
 
