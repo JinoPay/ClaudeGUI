@@ -1,0 +1,45 @@
+using System.Collections.Generic;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Platform.Storage;
+using ClaudeGui.ViewModels;
+
+namespace ClaudeGui.Views;
+
+public partial class ChatView : UserControl
+{
+    public ChatView()
+    {
+        InitializeComponent();
+    }
+
+    private void OnInputKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        {
+            if (DataContext is ChatViewModel vm && vm.SendMessageCommand.CanExecute(null))
+            {
+                vm.SendMessageCommand.Execute(null);
+                e.Handled = true;
+            }
+        }
+    }
+
+    private async void OnSelectFolderClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        var topLevel = TopLevel.GetTopLevel(this);
+        if (topLevel == null) return;
+
+        var folders = await topLevel.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "작업 폴더 선택",
+            AllowMultiple = false
+        });
+
+        if (folders.Count > 0 && DataContext is ChatViewModel vm)
+        {
+            var path = folders[0].Path.LocalPath;
+            vm.SetWorkingDirectory(path);
+        }
+    }
+}

@@ -1,0 +1,107 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ClaudeGui.ViewModels"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="700"
+             x:Class="ClaudeGui.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+
+    <ScrollViewer Padding="24">
+        <StackPanel Spacing="16" MaxWidth="500">
+            <TextBlock Text="설정" FontSize="24" FontWeight="Bold" Margin="0,0,0,8"/>
+
+            <!-- Model -->
+            <StackPanel Spacing="4">
+                <TextBlock Text="모델" FontWeight="SemiBold"/>
+                <ComboBox ItemsSource="{Binding ModelOptions}"
+                          SelectedItem="{Binding Model}"
+                          HorizontalAlignment="Stretch"/>
+            </StackPanel>
+
+            <!-- Theme -->
+            <StackPanel Spacing="4">
+                <TextBlock Text="테마" FontWeight="SemiBold"/>
+                <ComboBox ItemsSource="{Binding ThemeOptions}"
+                          SelectedItem="{Binding ThemeVariant}"
+                          HorizontalAlignment="Stretch"/>
+            </StackPanel>
+
+            <!-- Language -->
+            <StackPanel Spacing="4">
+                <TextBlock Text="언어" FontWeight="SemiBold"/>
+                <ComboBox ItemsSource="{Binding LanguageOptions}"
+                          SelectedItem="{Binding Language}"
+                          HorizontalAlignment="Stretch"/>
+            </StackPanel>
+
+            <!-- Permission Mode -->
+            <StackPanel Spacing="4">
+                <TextBlock Text="권한 모드" FontWeight="SemiBold"/>
+                <ComboBox ItemsSource="{Binding PermissionModeOptions}"
+                          SelectedItem="{Binding PermissionMode}"
+                          HorizontalAlignment="Stretch"/>
+            </StackPanel>
+
+            <!-- Allowed Tools -->
+            <StackPanel Spacing="4">
+                <TextBlock Text="허용된 도구 (쉼표 구분)" FontWeight="SemiBold"/>
+                <TextBox Text="{Binding AllowedToolsText}"
+                         Watermark="Read, Edit, Bash"/>
+            </StackPanel>
+
+            <!-- Claude CLI Path -->
+            <StackPanel Spacing="4">
+                <TextBlock Text="Claude CLI 경로" FontWeight="SemiBold"/>
+                <TextBox Text="{Binding ClaudeCliPath}"
+                         Watermark="claude"/>
+            </StackPanel>
+
+            <!-- System Prompt -->
+            <StackPanel Spacing="4">
+                <TextBlock Text="추가 시스템 프롬프트" FontWeight="SemiBold"/>
+                <TextBox Text="{Binding AppendSystemPrompt}"
+                         Watermark="(선택 사항)"
+                         AcceptsReturn="True"
+                         MinHeight="60"
+                         TextWrapping="Wrap"/>
+            </StackPanel>
+
+            <!-- Max Turns -->
+            <StackPanel Spacing="4">
+                <TextBlock Text="최대 턴 수" FontWeight="SemiBold"/>
+                <NumericUpDown Value="{Binding MaxTurns}"
+                               Minimum="1"
+                               Maximum="100"
+                               FormatString="F0"
+                               HorizontalAlignment="Stretch"/>
+            </StackPanel>
+
+            <!-- Max Budget -->
+            <StackPanel Spacing="4">
+                <TextBlock Text="최대 예산 (USD)" FontWeight="SemiBold"/>
+                <NumericUpDown Value="{Binding MaxBudgetUsd}"
+                               Minimum="0.01"
+                               Maximum="100"
+                               FormatString="F2"
+                               Increment="0.1"
+                               HorizontalAlignment="Stretch"/>
+            </StackPanel>
+
+            <!-- Save Button -->
+            <Button Content="저장"
+                    Command="{Binding SaveCommand}"
+                    Classes="accent"
+                    HorizontalAlignment="Stretch"
+                    Padding="0,10"
+                    Margin="0,8,0,0"/>
+
+            <!-- Status Message -->
+            <TextBlock Text="{Binding StatusMessage}"
+                       IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                       Foreground="Green"
+                       FontSize="12"
+                       HorizontalAlignment="Center"/>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -1,0 +1,45 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ClaudeGui.ViewModels"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="280" d:DesignHeight="600"
+             x:Class="ClaudeGui.Views.SessionListView"
+             x:DataType="vm:SessionListViewModel">
+
+    <ListBox ItemsSource="{Binding Sessions}"
+             SelectedItem="{Binding SelectedSession}"
+             Background="Transparent"
+             Margin="4">
+        <ListBox.ItemTemplate>
+            <DataTemplate DataType="vm:SessionItemViewModel">
+                <Border Padding="8,6" Margin="0,1" CornerRadius="6">
+                    <Border.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="삭제"
+                                      Command="{Binding $parent[ListBox].((vm:SessionListViewModel)DataContext).DeleteSessionCommand}"
+                                      CommandParameter="{Binding}"/>
+                        </ContextMenu>
+                    </Border.ContextMenu>
+                    <StackPanel>
+                        <TextBlock Text="{Binding Name}"
+                                   FontWeight="SemiBold"
+                                   FontSize="13"
+                                   TextTrimming="CharacterEllipsis"
+                                   MaxLines="1"/>
+                        <TextBlock Text="{Binding Preview}"
+                                   FontSize="11"
+                                   Opacity="0.6"
+                                   TextTrimming="CharacterEllipsis"
+                                   MaxLines="1"
+                                   Margin="0,2,0,0"/>
+                        <TextBlock Text="{Binding TimeAgo}"
+                                   FontSize="10"
+                                   Opacity="0.4"
+                                   Margin="0,2,0,0"/>
+                    </StackPanel>
+                </Border>
+            </DataTemplate>
+        </ListBox.ItemTemplate>
+    </ListBox>
+</UserControl>

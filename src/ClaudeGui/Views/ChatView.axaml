@@ -1,0 +1,140 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ClaudeGui.ViewModels"
+             xmlns:conv="using:ClaudeGui.Converters"
+             xmlns:ctrl="using:ClaudeGui.Controls"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
+             x:Class="ClaudeGui.Views.ChatView"
+             x:DataType="vm:ChatViewModel">
+
+    <UserControl.Resources>
+        <conv:MessageBackgroundConverter x:Key="MessageBgConverter"/>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <!-- Working Directory Bar -->
+        <Border DockPanel.Dock="Top"
+                Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+                Padding="12,6">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <TextBlock Grid.Column="0" Text="작업 폴더:" VerticalAlignment="Center" Margin="0,0,8,0" Opacity="0.7"/>
+                <TextBlock Grid.Column="1" Text="{Binding WorkingDirectory}" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" Opacity="0.9"/>
+                <Button Grid.Column="2" Content="변경" Click="OnSelectFolderClick" Padding="8,2"/>
+            </Grid>
+        </Border>
+
+        <!-- Error bar -->
+        <Border DockPanel.Dock="Top"
+                Background="#44FF4444" Padding="12,6"
+                IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <TextBlock Text="{Binding ErrorMessage}" Foreground="#FFCC3333" TextWrapping="Wrap"/>
+        </Border>
+
+        <!-- Input area at bottom -->
+        <Border DockPanel.Dock="Bottom" Padding="12,8"
+                Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBox Grid.Column="0"
+                         Text="{Binding InputText, Mode=TwoWay}"
+                         Watermark="Claude에게 무엇이든 물어보세요... (Ctrl+Enter로 전송)"
+                         AcceptsReturn="True"
+                         MaxHeight="120"
+                         TextWrapping="Wrap"
+                         KeyDown="OnInputKeyDown"/>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="8,0,0,0" VerticalAlignment="Bottom">
+                    <Button Content="전송"
+                            Command="{Binding SendMessageCommand}"
+                            IsVisible="{Binding !IsProcessing}"
+                            Classes="accent"
+                            Padding="16,8"/>
+                    <Button Content="중지"
+                            Command="{Binding CancelGenerationCommand}"
+                            IsVisible="{Binding IsProcessing}"
+                            Padding="16,8"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Message list -->
+        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                      ctrl:AutoScrollBehavior.AutoScroll="True">
+            <ItemsControl ItemsSource="{Binding Messages}" Margin="16">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:ChatMessageViewModel">
+                        <Border Margin="0,4"
+                                Padding="12,8"
+                                CornerRadius="8"
+                                Background="{Binding IsUser, Converter={StaticResource MessageBgConverter}}">
+                            <StackPanel>
+                                <!-- Role label -->
+                                <TextBlock FontWeight="Bold" FontSize="11" Opacity="0.6" Margin="0,0,0,4">
+                                    <TextBlock.Text>
+                                        <MultiBinding StringFormat="{}{0}">
+                                            <Binding Path="Role"/>
+                                        </MultiBinding>
+                                    </TextBlock.Text>
+                                </TextBlock>
+
+                                <!-- Content -->
+                                <SelectableTextBlock Text="{Binding Content}"
+                                                    TextWrapping="Wrap"/>
+
+                                <!-- Tool usage expanders -->
+                                <ItemsControl ItemsSource="{Binding ToolUsages}" Margin="0,8,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Expander Padding="8" Margin="0,2">
+                                                <Expander.Header>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="🔧 " FontSize="12"/>
+                                                        <TextBlock Text="{Binding ToolName}" FontWeight="SemiBold" FontSize="12"/>
+                                                    </StackPanel>
+                                                </Expander.Header>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Input}"
+                                                               FontFamily="Cascadia Code,Consolas,Courier New,monospace"
+                                                               FontSize="11"
+                                                               TextWrapping="Wrap"
+                                                               Opacity="0.8"/>
+                                                    <TextBlock Text="{Binding Output}"
+                                                               FontFamily="Cascadia Code,Consolas,Courier New,monospace"
+                                                               FontSize="11"
+                                                               TextWrapping="Wrap"
+                                                               Margin="0,4,0,0"
+                                                               Opacity="0.6"
+                                                               IsVisible="{Binding Output, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                                </StackPanel>
+                                            </Expander>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <!-- Streaming indicator -->
+                                <StackPanel Orientation="Horizontal"
+                                            IsVisible="{Binding IsStreaming}"
+                                            Margin="0,4,0,0">
+                                    <ProgressBar IsIndeterminate="True" Width="60" Height="3"/>
+                                    <TextBlock Text=" 생성 중..." FontSize="11" Opacity="0.5" Margin="8,0,0,0"/>
+                                </StackPanel>
+
+                                <!-- Cost display -->
+                                <TextBlock IsVisible="{Binding Cost, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                           FontSize="10" Opacity="0.4" Margin="0,4,0,0"
+                                           HorizontalAlignment="Right">
+                                    <TextBlock.Text>
+                                        <MultiBinding StringFormat="비용: ${0:F4}">
+                                            <Binding Path="Cost"/>
+                                        </MultiBinding>
+                                    </TextBlock.Text>
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </DockPanel>
+</UserControl>
