@@ -1,3 +1,4 @@
+using System;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Data.Core;
@@ -37,10 +38,25 @@ public partial class App : Application
                 DataContext = vm,
             };
 
+            desktop.ShutdownRequested += OnShutdownRequested;
+
             _ = vm.InitializeAsync();
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private void OnShutdownRequested(object? sender, ShutdownRequestedEventArgs e)
+    {
+        // Kill any running Claude CLI child processes before exit
+        if (Services != null)
+        {
+            var processService = Services.GetService<IClaudeProcessService>();
+            processService?.CancelCurrentProcess();
+
+            Services.Dispose();
+            Services = null;
+        }
     }
 
     private void DisableAvaloniaDataAnnotationValidation()

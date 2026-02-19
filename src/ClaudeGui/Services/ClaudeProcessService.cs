@@ -5,11 +5,12 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using ClaudeGui.Models;
 
 namespace ClaudeGui.Services;
 
-public class ClaudeProcessService : IClaudeProcessService
+public class ClaudeProcessService : IClaudeProcessService, IDisposable
 {
     private readonly ISettingsService _settings;
     private Process? _currentProcess;
@@ -41,6 +42,7 @@ public class ClaudeProcessService : IClaudeProcessService
             Arguments = args,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            RedirectStandardInput = true,
             UseShellExecute = false,
             CreateNoWindow = true,
             WorkingDirectory = workingDirectory ?? Environment.CurrentDirectory,
@@ -48,13 +50,14 @@ public class ClaudeProcessService : IClaudeProcessService
             StandardErrorEncoding = Encoding.UTF8
         };
 
-        _currentProcess = new Process { StartInfo = psi };
+        var process = new Process { StartInfo = psi };
+        _currentProcess = process;
 
         bool started = false;
         string? startError = null;
         try
         {
-            _currentProcess.Start();
+            process.Start();
             started = true;
         }
         catch (Exception ex)
@@ -64,6 +67,7 @@ public class ClaudeProcessService : IClaudeProcessService
 
         if (!started)
         {
+            Interlocked.CompareExchange(ref _currentProcess, null, process);
             yield return new ClaudeStreamEvent
             {
                 Type = "result",
@@ -73,7 +77,28 @@ public class ClaudeProcessService : IClaudeProcessService
             yield break;
         }
 
-        using var reader = _currentProcess.StandardOutput;
+        // Close stdin immediately so CLI doesn't wait for interactive input
+        try { process.StandardInput.Close(); } catch { /* ignore */ }
+
+        // Drain stderr asynchronously to prevent buffer deadlock
+        var stderrBuilder = new StringBuilder();
+        var stderrTask = Task.Run(async () =>
+        {
+            try
+            {
+                using var errReader = process.StandardError;
+                while (await errReader.ReadLineAsync(ct) is { } errLine)
+                {
+                    stderrBuilder.AppendLine(errLine);
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch { /* ignore stderr read errors */ }
+        }, ct);
+
+        bool receivedResult = false;
+
+        using var reader = process.StandardOutput;
 
         while (!ct.IsCancellationRequested)
         {
@@ -104,37 +129,64 @@ public class ClaudeProcessService : IClaudeProcessService
             }
 
             if (evt != null)
+            {
+                if (evt.Type == "result")
+                    receivedResult = true;
                 yield return evt;
+            }
         }
+
+        // Wait for stderr drain to complete
+        try { await stderrTask; } catch { /* ignore */ }
 
         try
         {
-            await _currentProcess.WaitForExitAsync(ct);
+            await process.WaitForExitAsync(ct);
         }
         catch (OperationCanceledException)
         {
             // Expected on cancel
         }
 
-        _currentProcess = null;
+        // If no result event was received and process exited with error, yield stderr as error
+        if (!receivedResult && process.HasExited && process.ExitCode != 0)
+        {
+            var stderr = stderrBuilder.ToString().Trim();
+            if (!string.IsNullOrEmpty(stderr))
+            {
+                yield return new ClaudeStreamEvent
+                {
+                    Type = "result",
+                    IsError = true,
+                    ResultText = $"CLI 오류 (exit code {process.ExitCode}): {stderr}"
+                };
+            }
+        }
+
+        Interlocked.CompareExchange(ref _currentProcess, null, process);
     }
 
     public void CancelCurrentProcess()
     {
         _processCts?.Cancel();
-        if (_currentProcess is { HasExited: false })
+        var process = Interlocked.Exchange(ref _currentProcess, null);
+        if (process is { HasExited: false })
         {
             try
             {
-                _currentProcess.Kill(entireProcessTree: true);
+                process.Kill(entireProcessTree: true);
             }
             catch
             {
                 // Process may have already exited
             }
-
-            _currentProcess = null;
         }
+    }
+
+    public void Dispose()
+    {
+        CancelCurrentProcess();
+        _processCts?.Dispose();
     }
 
     private string BuildArguments(string prompt, string? sessionId, bool continueSession, ClaudeProcessOptions? options = null)
@@ -164,7 +216,10 @@ public class ClaudeProcessService : IClaudeProcessService
             sb.Append($" --model {model}");
 
         if (s.AllowedTools.Count > 0)
-            sb.Append($" --allowedTools \"{string.Join(",", s.AllowedTools)}\"");
+        {
+            foreach (var tool in s.AllowedTools)
+                sb.Append($" --allowedTools {tool}");
+        }
 
         var permMode = options?.PermissionModeOverride ?? s.PermissionMode;
         if (!string.IsNullOrEmpty(permMode) && permMode != "default")

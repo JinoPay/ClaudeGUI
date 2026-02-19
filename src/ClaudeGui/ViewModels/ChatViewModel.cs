@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -126,6 +127,8 @@ public partial class ChatViewModel : ViewModelBase
         IsProcessing = true;
         _toolInputAccumulator = string.Empty;
 
+        using var timeoutCts = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+
         try
         {
             bool isResume = _session.ClaudeSessionId != null;
@@ -141,7 +144,8 @@ public partial class ChatViewModel : ViewModelBase
                 sessionId: _session.ClaudeSessionId,
                 continueSession: isResume,
                 workingDirectory: _session.WorkingDirectory ?? WorkingDirectory,
-                options: options))
+                options: options,
+                cancellationToken: timeoutCts.Token))
             {
                 ProcessStreamEvent(evt, assistantVm);
             }
