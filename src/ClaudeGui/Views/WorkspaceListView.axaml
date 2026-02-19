@@ -1,0 +1,248 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ClaudeGui.ViewModels"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="280" d:DesignHeight="600"
+             x:Class="ClaudeGui.Views.WorkspaceListView"
+             x:DataType="vm:WorkspaceListViewModel">
+
+    <DockPanel>
+        <!-- Add Workspace button -->
+        <Button DockPanel.Dock="Top"
+                Content="+ 워크스페이스 추가"
+                Click="OnAddWorkspaceClick"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Center"
+                Padding="0,6"
+                Margin="8,4"/>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="4" Spacing="2">
+                <!-- Workspace tree -->
+                <ItemsControl ItemsSource="{Binding Workspaces}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:WorkspaceItemViewModel">
+                            <Border Margin="0,2" CornerRadius="6"
+                                    Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
+                                <Border.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="워크트리 추가"
+                                                  Click="OnAddWorktreeClick"
+                                                  IsEnabled="{Binding IsGitRepo}"/>
+                                        <MenuItem Header="삭제"
+                                                  Command="{Binding $parent[ItemsControl].((vm:WorkspaceListViewModel)DataContext).DeleteWorkspaceCommand}"
+                                                  CommandParameter="{Binding}"/>
+                                    </ContextMenu>
+                                </Border.ContextMenu>
+                                <StackPanel>
+                                    <!-- Workspace header -->
+                                    <Expander IsExpanded="{Binding IsExpanded}" Padding="4">
+                                        <Expander.Header>
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="{Binding DisplayIcon}" FontSize="14"/>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding DisplayName}"
+                                                               FontWeight="SemiBold" FontSize="13"
+                                                               TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                                        <TextBlock Text="{Binding PathDisplay}"
+                                                                   FontSize="10" Opacity="0.5"
+                                                                   TextTrimming="CharacterEllipsis" MaxLines="1"
+                                                                   MaxWidth="180"/>
+                                                        <TextBlock Text="(경로 없음)"
+                                                                   FontSize="10" Foreground="#FFCC3333"
+                                                                   IsVisible="{Binding !IsPathValid}"/>
+                                                    </StackPanel>
+                                                    <TextBlock FontSize="10" Opacity="0.4"
+                                                               IsVisible="{Binding GitBranch, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                        <TextBlock.Text>
+                                                            <MultiBinding StringFormat="branch: {0}">
+                                                                <Binding Path="GitBranch"/>
+                                                            </MultiBinding>
+                                                        </TextBlock.Text>
+                                                    </TextBlock>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Expander.Header>
+
+                                        <StackPanel Margin="8,0,0,0" Spacing="1">
+                                            <!-- New chat in workspace button -->
+                                            <Button Content="+ 새 채팅"
+                                                    Command="{Binding $parent[ItemsControl].((vm:WorkspaceListViewModel)DataContext).NewChatInWorkspaceCommand}"
+                                                    CommandParameter="{Binding}"
+                                                    HorizontalAlignment="Stretch"
+                                                    HorizontalContentAlignment="Left"
+                                                    Padding="8,4" Margin="0,2"
+                                                    FontSize="12" Opacity="0.7"
+                                                    Background="Transparent"/>
+
+                                            <!-- Sessions in this workspace -->
+                                            <ItemsControl ItemsSource="{Binding Sessions}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate DataType="vm:SessionItemViewModel">
+                                                        <Button HorizontalAlignment="Stretch"
+                                                                HorizontalContentAlignment="Left"
+                                                                Background="Transparent"
+                                                                Padding="8,4" Margin="0,1"
+                                                                Opacity="{Binding DisplayOpacity}"
+                                                                Click="OnSessionClick">
+                                                            <Button.ContextMenu>
+                                                                <ContextMenu>
+                                                                    <MenuItem Header="{Binding ArchiveMenuText}"
+                                                                              Click="OnArchiveSessionClick"/>
+                                                                    <MenuItem Header="삭제"
+                                                                              Click="OnDeleteSessionClick"/>
+                                                                </ContextMenu>
+                                                            </Button.ContextMenu>
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding Name}"
+                                                                           FontSize="12"
+                                                                           TextTrimming="CharacterEllipsis"
+                                                                           MaxLines="1"/>
+                                                                <TextBlock Text="{Binding TimeAgo}"
+                                                                           FontSize="10" Opacity="0.4"/>
+                                                            </StackPanel>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+
+                                            <!-- Worktrees -->
+                                            <ItemsControl ItemsSource="{Binding Worktrees}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate DataType="vm:WorkspaceItemViewModel">
+                                                        <Border Margin="0,4,0,0" Padding="4"
+                                                                CornerRadius="4"
+                                                                BorderThickness="1,0,0,0"
+                                                                BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}">
+                                                            <Border.ContextMenu>
+                                                                <ContextMenu>
+                                                                    <MenuItem Header="삭제"
+                                                                              Click="OnDeleteWorktreeClick"/>
+                                                                </ContextMenu>
+                                                            </Border.ContextMenu>
+                                                            <Expander IsExpanded="{Binding IsExpanded}" Padding="2">
+                                                                <Expander.Header>
+                                                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                                                        <TextBlock Text="{Binding DisplayIcon}" FontSize="12"/>
+                                                                        <TextBlock Text="{Binding DisplayName}"
+                                                                                   FontWeight="SemiBold" FontSize="12"
+                                                                                   TextTrimming="CharacterEllipsis"/>
+                                                                        <TextBlock Text="(경로 없음)"
+                                                                                   FontSize="10" Foreground="#FFCC3333"
+                                                                                   IsVisible="{Binding !IsPathValid}"/>
+                                                                    </StackPanel>
+                                                                </Expander.Header>
+                                                                <StackPanel Margin="4,0,0,0" Spacing="1">
+                                                                    <!-- New chat in worktree -->
+                                                                    <Button Content="+ 새 채팅"
+                                                                            Command="{Binding $parent[UserControl].((vm:WorkspaceListViewModel)DataContext).NewChatInWorkspaceCommand}"
+                                                                            CommandParameter="{Binding}"
+                                                                            HorizontalAlignment="Stretch"
+                                                                            HorizontalContentAlignment="Left"
+                                                                            Padding="8,3" Margin="0,1"
+                                                                            FontSize="11" Opacity="0.7"
+                                                                            Background="Transparent"/>
+
+                                                                    <!-- Sessions in worktree -->
+                                                                    <ItemsControl ItemsSource="{Binding Sessions}">
+                                                                        <ItemsControl.ItemTemplate>
+                                                                            <DataTemplate DataType="vm:SessionItemViewModel">
+                                                                                <Button HorizontalAlignment="Stretch"
+                                                                                        HorizontalContentAlignment="Left"
+                                                                                        Background="Transparent"
+                                                                                        Padding="8,3" Margin="0,1"
+                                                                                        Opacity="{Binding DisplayOpacity}"
+                                                                                        Click="OnSessionClick">
+                                                                                    <Button.ContextMenu>
+                                                                                        <ContextMenu>
+                                                                                            <MenuItem Header="{Binding ArchiveMenuText}"
+                                                                                                      Click="OnArchiveSessionClick"/>
+                                                                                            <MenuItem Header="삭제"
+                                                                                                      Click="OnDeleteSessionClick"/>
+                                                                                        </ContextMenu>
+                                                                                    </Button.ContextMenu>
+                                                                                    <StackPanel>
+                                                                                        <TextBlock Text="{Binding Name}"
+                                                                                                   FontSize="11"
+                                                                                                   TextTrimming="CharacterEllipsis"
+                                                                                                   MaxLines="1"/>
+                                                                                        <TextBlock Text="{Binding TimeAgo}"
+                                                                                                   FontSize="9" Opacity="0.4"/>
+                                                                                    </StackPanel>
+                                                                                </Button>
+                                                                            </DataTemplate>
+                                                                        </ItemsControl.ItemTemplate>
+                                                                    </ItemsControl>
+                                                                </StackPanel>
+                                                            </Expander>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Expander>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Separator before unassigned -->
+                <Separator Margin="4,8" IsVisible="{Binding UnassignedSessions.Count}"/>
+
+                <!-- Unassigned sessions -->
+                <Expander IsExpanded="{Binding IsUnassignedExpanded}"
+                          Padding="4" Margin="0,2"
+                          IsVisible="{Binding UnassignedSessions.Count}">
+                    <Expander.Header>
+                        <TextBlock Text="미분류 채팅" FontWeight="SemiBold" FontSize="13" Opacity="0.7"/>
+                    </Expander.Header>
+                    <ItemsControl ItemsSource="{Binding UnassignedSessions}" Margin="8,0,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="vm:SessionItemViewModel">
+                                <Button HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Left"
+                                        Background="Transparent"
+                                        Padding="8,4" Margin="0,1"
+                                        Opacity="{Binding DisplayOpacity}"
+                                        Click="OnSessionClick">
+                                    <Button.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="{Binding ArchiveMenuText}"
+                                                      Click="OnArchiveSessionClick"/>
+                                            <MenuItem Header="삭제"
+                                                      Click="OnDeleteSessionClick"/>
+                                        </ContextMenu>
+                                    </Button.ContextMenu>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Name}"
+                                                   FontSize="12"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   MaxLines="1"/>
+                                        <TextBlock Text="{Binding Preview}"
+                                                   FontSize="11" Opacity="0.6"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   MaxLines="1" Margin="0,1,0,0"/>
+                                        <TextBlock Text="{Binding TimeAgo}"
+                                                   FontSize="10" Opacity="0.4"
+                                                   Margin="0,1,0,0"/>
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Expander>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Archive filter checkbox -->
+        <CheckBox DockPanel.Dock="Bottom"
+                  Content="보관된 채팅 표시"
+                  IsChecked="{Binding ShowArchived}"
+                  Margin="12,4"
+                  FontSize="12"
+                  Opacity="0.7"/>
+    </DockPanel>
+</UserControl>

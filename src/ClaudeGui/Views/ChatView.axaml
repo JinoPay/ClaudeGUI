@@ -18,11 +18,15 @@
         <Border DockPanel.Dock="Top"
                 Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
                 Padding="12,6">
-            <Grid ColumnDefinitions="Auto,*,Auto,Auto">
-                <TextBlock Grid.Column="0" Text="작업 폴더:" VerticalAlignment="Center" Margin="0,0,8,0" Opacity="0.7"/>
-                <TextBlock Grid.Column="1" Text="{Binding WorkingDirectory}" VerticalAlignment="Center"
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
+                <TextBlock Grid.Column="0" Text="{Binding WorkspaceName}"
+                           VerticalAlignment="Center" Margin="0,0,8,0"
+                           FontWeight="SemiBold" Opacity="0.8"
+                           IsVisible="{Binding WorkspaceName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                <TextBlock Grid.Column="1" Text="작업 폴더:" VerticalAlignment="Center" Margin="0,0,8,0" Opacity="0.7"/>
+                <TextBlock Grid.Column="2" Text="{Binding WorkingDirectory}" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" Opacity="0.9"/>
-                <Button Grid.Column="2" Content="최근" Padding="8,2" Margin="4,0">
+                <Button Grid.Column="3" Content="최근" Padding="8,2" Margin="4,0">
                     <Button.Flyout>
                         <Flyout Placement="BottomEdgeAlignedLeft">
                             <ListBox ItemsSource="{Binding RecentDirectories}"
@@ -31,7 +35,7 @@
                         </Flyout>
                     </Button.Flyout>
                 </Button>
-                <Button Grid.Column="3" Content="변경" Click="OnSelectFolderClick" Padding="8,2"/>
+                <Button Grid.Column="4" Content="변경" Click="OnSelectFolderClick" Padding="8,2"/>
             </Grid>
         </Border>
 
@@ -70,7 +74,7 @@
                 <TextBox x:Name="InputTextBox"
                          Grid.Column="0"
                          Text="{Binding InputText, Mode=TwoWay}"
-                         Watermark="Claude에게 무엇이든 물어보세요... (Ctrl+Enter로 전송)"
+                         Watermark="메시지를 입력하세요... (Shift+Enter로 줄바꿈)"
                          AcceptsReturn="True"
                          MaxHeight="120"
                          TextWrapping="Wrap"/>

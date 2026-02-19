@@ -11,12 +11,13 @@ public partial class MainWindowViewModel : ViewModelBase
     private readonly ISessionService _sessionService;
     private readonly ISettingsService _settingsService;
     private readonly IClaudeProcessService _claudeProcess;
+    private readonly IWorkspaceService _workspaceService;
 
     [ObservableProperty]
     private ViewModelBase? _currentPage;
 
     [ObservableProperty]
-    private SessionListViewModel _sessionList;
+    private WorkspaceListViewModel _workspaceList;
 
     [ObservableProperty]
     private bool _isSidebarVisible = true;
@@ -27,14 +28,18 @@ public partial class MainWindowViewModel : ViewModelBase
     public MainWindowViewModel(
         ISessionService sessionService,
         ISettingsService settingsService,
-        IClaudeProcessService claudeProcess)
+        IClaudeProcessService claudeProcess,
+        IWorkspaceService workspaceService,
+        IGitService gitService)
     {
         _sessionService = sessionService;
         _settingsService = settingsService;
         _claudeProcess = claudeProcess;
+        _workspaceService = workspaceService;
 
-        _sessionList = new SessionListViewModel(sessionService);
-        _sessionList.SessionSelected += OnSessionSelected;
+        _workspaceList = new WorkspaceListViewModel(workspaceService, sessionService, gitService);
+        _workspaceList.SessionSelected += OnSessionSelected;
+        _workspaceList.NewChatInWorkspaceRequested += OnNewChatInWorkspace;
     }
 
     public async Task InitializeAsync()
@@ -44,11 +49,11 @@ public partial class MainWindowViewModel : ViewModelBase
         // Create initial chat after settings are loaded so RecentDirectories are available
         if (CurrentPage == null)
         {
-            var chatVm = new ChatViewModel(_claudeProcess, _sessionService, _settingsService);
+            var chatVm = new ChatViewModel(_claudeProcess, _sessionService, _settingsService, _workspaceService);
             CurrentPage = chatVm;
         }
 
-        await SessionList.LoadSessions();
+        await WorkspaceList.LoadAsync();
 
         // Check CLI availability
         var (available, version, error) = await ClaudeCliHealthCheck.CheckAsync(
@@ -63,9 +68,9 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void NewChat()
     {
-        var chatVm = new ChatViewModel(_claudeProcess, _sessionService, _settingsService);
+        var chatVm = new ChatViewModel(_claudeProcess, _sessionService, _settingsService, _workspaceService);
         CurrentPage = chatVm;
-        SessionList.SelectedSession = null;
+        WorkspaceList.SelectedSession = null;
     }
 
     [RelayCommand]
@@ -82,8 +87,15 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private void OnSessionSelected(ChatSession session)
     {
-        var chatVm = new ChatViewModel(_claudeProcess, _sessionService, _settingsService);
+        var chatVm = new ChatViewModel(_claudeProcess, _sessionService, _settingsService, _workspaceService);
         chatVm.LoadSession(session);
+        CurrentPage = chatVm;
+    }
+
+    private void OnNewChatInWorkspace(Workspace workspace)
+    {
+        var chatVm = new ChatViewModel(_claudeProcess, _sessionService, _settingsService, _workspaceService);
+        chatVm.AssignWorkspace(workspace);
         CurrentPage = chatVm;
     }
 }

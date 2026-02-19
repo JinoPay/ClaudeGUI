@@ -16,13 +16,14 @@ public partial class ChatView : UserControl
 
     private void OnInputKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        if (e.Key == Key.Enter)
         {
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+                return;  // Shift+Enter → 줄바꿈 허용
+
+            e.Handled = true;  // Enter → 줄바꿈 방지
             if (DataContext is ChatViewModel vm && vm.SendMessageCommand.CanExecute(null))
-            {
                 vm.SendMessageCommand.Execute(null);
-                e.Handled = true;
-            }
         }
     }
 

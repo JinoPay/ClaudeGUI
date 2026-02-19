@@ -46,8 +46,8 @@
                 <!-- Separator -->
                 <Separator DockPanel.Dock="Top" Margin="8,0"/>
 
-                <!-- Session list -->
-                <ContentControl Content="{Binding SessionList}" />
+                <!-- Workspace list -->
+                <ContentControl Content="{Binding WorkspaceList}" />
             </DockPanel>
         </Border>
 

@@ -23,6 +23,10 @@ public class SessionItemViewModel : ViewModelBase
 
     public string TimeAgo => FormatRelativeTime(Session.UpdatedAt);
 
+    public bool IsArchived => Session.IsArchived;
+    public string ArchiveMenuText => Session.IsArchived ? "보관 해제" : "보관";
+    public double DisplayOpacity => Session.IsArchived ? 0.5 : 1.0;
+
     public SessionItemViewModel(ChatSession session)
     {
         Session = session;

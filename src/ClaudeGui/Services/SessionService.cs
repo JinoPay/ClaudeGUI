@@ -52,12 +52,13 @@ public class SessionService : ISessionService
         return sessions.OrderByDescending(s => s.UpdatedAt).ToList();
     }
 
-    public async Task<ChatSession> CreateSessionAsync(string? name = null, string? workingDirectory = null)
+    public async Task<ChatSession> CreateSessionAsync(string? name = null, string? workingDirectory = null, string? workspaceId = null)
     {
         var session = new ChatSession
         {
             Name = name ?? "새 채팅",
-            WorkingDirectory = workingDirectory
+            WorkingDirectory = workingDirectory,
+            WorkspaceId = workspaceId
         };
 
         await SaveSessionAsync(session);
@@ -99,6 +100,12 @@ public class SessionService : ISessionService
             File.Delete(filePath);
 
         return Task.CompletedTask;
+    }
+
+    public async Task<List<ChatSession>> GetSessionsByWorkspaceAsync(string? workspaceId)
+    {
+        var all = await GetAllSessionsAsync();
+        return all.Where(s => s.WorkspaceId == workspaceId).ToList();
     }
 
     private static string GetSessionFilePath(string sessionId)

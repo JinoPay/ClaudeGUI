@@ -15,6 +15,7 @@ public partial class ChatViewModel : ViewModelBase
     private readonly IClaudeProcessService _claude;
     private readonly ISessionService _sessionService;
     private readonly ISettingsService _settingsService;
+    private readonly IWorkspaceService _workspaceService;
     private ChatSession _session;
     private string _toolInputAccumulator = string.Empty;
 
@@ -42,6 +43,12 @@ public partial class ChatViewModel : ViewModelBase
     [ObservableProperty]
     private ObservableCollection<string> _recentDirectories = new();
 
+    [ObservableProperty]
+    private string? _workspaceId;
+
+    [ObservableProperty]
+    private string? _workspaceName;
+
     public string SessionName => _session.Name;
 
     public List<string> ModelOptions { get; } = new() { "sonnet", "opus", "haiku" };
@@ -50,11 +57,13 @@ public partial class ChatViewModel : ViewModelBase
     public ChatViewModel(
         IClaudeProcessService claude,
         ISessionService sessionService,
-        ISettingsService settingsService)
+        ISettingsService settingsService,
+        IWorkspaceService workspaceService)
     {
         _claude = claude;
         _sessionService = sessionService;
         _settingsService = settingsService;
+        _workspaceService = workspaceService;
         _session = new ChatSession();
         WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         SelectedModel = settingsService.Current.Model;
@@ -68,6 +77,7 @@ public partial class ChatViewModel : ViewModelBase
     {
         _session = session;
         WorkingDirectory = session.WorkingDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        WorkspaceId = session.WorkspaceId;
         Messages.Clear();
 
         if (session.ModelOverride != null)
@@ -81,6 +91,15 @@ public partial class ChatViewModel : ViewModelBase
         OnPropertyChanged(nameof(SessionName));
     }
 
+    public void AssignWorkspace(Workspace workspace)
+    {
+        WorkspaceId = workspace.Id;
+        WorkspaceName = workspace.Name;
+        _session.WorkspaceId = workspace.Id;
+        WorkingDirectory = workspace.WorktreePath ?? workspace.RootPath;
+        _session.WorkingDirectory = WorkingDirectory;
+    }
+
     public async void SetWorkingDirectory(string path)
     {
         WorkingDirectory = path;
@@ -90,6 +109,16 @@ public partial class ChatViewModel : ViewModelBase
         RecentDirectories.Clear();
         foreach (var dir in _settingsService.Current.RecentDirectories)
             RecentDirectories.Add(dir);
+
+        // 자동 워크스페이스 연결
+        try
+        {
+            var workspace = await _workspaceService.CreateWorkspaceAsync(path);
+            WorkspaceId = workspace.Id;
+            WorkspaceName = workspace.Name;
+            _session.WorkspaceId = workspace.Id;
+        }
+        catch { }  // 실패 시 미분류로 유지
     }
 
     [RelayCommand]

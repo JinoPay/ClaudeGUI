@@ -11,11 +11,14 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ISettingsService, SettingsService>();
         services.AddSingleton<ISessionService, SessionService>();
         services.AddSingleton<IClaudeProcessService, ClaudeProcessService>();
+        services.AddSingleton<IGitService, GitService>();
+        services.AddSingleton<IWorkspaceService, WorkspaceService>();
 
         // ViewModels
         services.AddTransient<MainWindowViewModel>();
         services.AddTransient<ChatViewModel>();
         services.AddTransient<SessionListViewModel>();
+        services.AddTransient<WorkspaceListViewModel>();
         services.AddTransient<SettingsViewModel>();
 
         return services;
