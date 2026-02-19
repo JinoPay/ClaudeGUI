@@ -12,4 +12,6 @@ public class ChatSession
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public List<ChatMessage> Messages { get; set; } = new();
     public string? WorkingDirectory { get; set; }
+    public string? ModelOverride { get; set; }
+    public string? PermissionModeOverride { get; set; }
 }

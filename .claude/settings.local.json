@@ -4,7 +4,10 @@
       "mcp__context7__resolve-library-id",
       "mcp__context7__query-docs",
       "Bash(dotnet add package:*)",
-      "Bash(dotnet build:*)"
+      "Bash(dotnet build:*)",
+      "WebFetch(domain:claudelog.com)",
+      "WebSearch",
+      "WebFetch(domain:hexdocs.pm)"
     ]
   }
 }

@@ -20,6 +20,8 @@ public class SessionService : ISessionService
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
+    public event Action<ChatSession>? SessionSaved;
+
     public SessionService()
     {
         Directory.CreateDirectory(SessionsDirectory);
@@ -86,6 +88,7 @@ public class SessionService : ISessionService
         var filePath = GetSessionFilePath(session.Id);
         var json = JsonSerializer.Serialize(session, JsonOptions);
         await File.WriteAllTextAsync(filePath, json);
+        SessionSaved?.Invoke(session);
     }
 
     public Task DeleteSessionAsync(string sessionId)

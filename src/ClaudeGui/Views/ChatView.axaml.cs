@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Platform.Storage;
@@ -40,6 +39,15 @@ public partial class ChatView : UserControl
         {
             var path = folders[0].Path.LocalPath;
             vm.SetWorkingDirectory(path);
+        }
+    }
+
+    private void OnRecentDirectorySelected(object? sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ListBox listBox && listBox.SelectedItem is string path && DataContext is ChatViewModel vm)
+        {
+            vm.SetWorkingDirectory(path);
+            listBox.SelectedItem = null;
         }
     }
 }

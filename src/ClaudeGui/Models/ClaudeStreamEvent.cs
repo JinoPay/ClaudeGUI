@@ -47,6 +47,12 @@ public class ClaudeStreamEvent
 
     [JsonPropertyName("total_cost_usd")]
     public double? TotalCostUsd { get; set; }
+
+    [JsonPropertyName("event")]
+    public StreamEventDetail? Event { get; set; }
+
+    [JsonPropertyName("message")]
+    public StreamMessage? Message { get; set; }
 }
 
 public class StreamContent
@@ -62,4 +68,46 @@ public class StreamContent
 
     [JsonPropertyName("input")]
     public JsonElement? Input { get; set; }
+}
+
+public class StreamEventDetail
+{
+    [JsonPropertyName("type")]
+    public string Type { get; set; } = string.Empty;
+
+    [JsonPropertyName("index")]
+    public int? Index { get; set; }
+
+    [JsonPropertyName("delta")]
+    public StreamDelta? Delta { get; set; }
+
+    [JsonPropertyName("content_block")]
+    public StreamContent? ContentBlock { get; set; }
+
+    [JsonPropertyName("message")]
+    public StreamMessage? Message { get; set; }
+}
+
+public class StreamDelta
+{
+    [JsonPropertyName("type")]
+    public string Type { get; set; } = string.Empty;
+
+    [JsonPropertyName("text")]
+    public string? Text { get; set; }
+
+    [JsonPropertyName("partial_json")]
+    public string? PartialJson { get; set; }
+}
+
+public class StreamMessage
+{
+    [JsonPropertyName("id")]
+    public string? Id { get; set; }
+
+    [JsonPropertyName("role")]
+    public string? Role { get; set; }
+
+    [JsonPropertyName("content")]
+    public List<StreamContent>? Content { get; set; }
 }

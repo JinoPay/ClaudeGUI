@@ -27,12 +27,13 @@ public class ClaudeProcessService : IClaudeProcessService
         string? sessionId = null,
         bool continueSession = false,
         string? workingDirectory = null,
+        ClaudeProcessOptions? options = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         _processCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var ct = _processCts.Token;
 
-        var args = BuildArguments(prompt, sessionId, continueSession);
+        var args = BuildArguments(prompt, sessionId, continueSession, options);
 
         var psi = new ProcessStartInfo
         {
@@ -136,7 +137,7 @@ public class ClaudeProcessService : IClaudeProcessService
         }
     }
 
-    private string BuildArguments(string prompt, string? sessionId, bool continueSession)
+    private string BuildArguments(string prompt, string? sessionId, bool continueSession, ClaudeProcessOptions? options = null)
     {
         var sb = new StringBuilder();
 
@@ -144,9 +145,8 @@ public class ClaudeProcessService : IClaudeProcessService
         var escapedPrompt = prompt.Replace("\\", "\\\\").Replace("\"", "\\\"");
         sb.Append($"-p \"{escapedPrompt}\"");
         sb.Append(" --output-format stream-json");
-
-        if (_settings.Current.VerboseOutput)
-            sb.Append(" --verbose");
+        sb.Append(" --verbose");
+        sb.Append(" --include-partial-messages");
 
         if (continueSession)
         {
@@ -159,14 +159,16 @@ public class ClaudeProcessService : IClaudeProcessService
 
         var s = _settings.Current;
 
-        if (!string.IsNullOrEmpty(s.Model))
-            sb.Append($" --model {s.Model}");
+        var model = options?.ModelOverride ?? s.Model;
+        if (!string.IsNullOrEmpty(model))
+            sb.Append($" --model {model}");
 
         if (s.AllowedTools.Count > 0)
             sb.Append($" --allowedTools \"{string.Join(",", s.AllowedTools)}\"");
 
-        if (!string.IsNullOrEmpty(s.PermissionMode) && s.PermissionMode != "default")
-            sb.Append($" --permission-mode {s.PermissionMode}");
+        var permMode = options?.PermissionModeOverride ?? s.PermissionMode;
+        if (!string.IsNullOrEmpty(permMode) && permMode != "default")
+            sb.Append($" --permission-mode {permMode}");
 
         if (!string.IsNullOrEmpty(s.AppendSystemPrompt))
         {

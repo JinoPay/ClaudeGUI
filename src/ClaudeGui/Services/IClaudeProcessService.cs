@@ -11,6 +11,7 @@ public interface IClaudeProcessService
         string? sessionId = null,
         bool continueSession = false,
         string? workingDirectory = null,
+        ClaudeProcessOptions? options = null,
         CancellationToken cancellationToken = default);
 
     void CancelCurrentProcess();

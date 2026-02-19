@@ -36,7 +36,7 @@ public partial class MainWindowViewModel : ViewModelBase
         _sessionList = new SessionListViewModel(sessionService);
         _sessionList.SessionSelected += OnSessionSelected;
 
-        var chatVm = new ChatViewModel(claudeProcess, sessionService);
+        var chatVm = new ChatViewModel(claudeProcess, sessionService, settingsService);
         _currentPage = chatVm;
     }
 
@@ -58,7 +58,7 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void NewChat()
     {
-        var chatVm = new ChatViewModel(_claudeProcess, _sessionService);
+        var chatVm = new ChatViewModel(_claudeProcess, _sessionService, _settingsService);
         CurrentPage = chatVm;
         SessionList.SelectedSession = null;
     }
@@ -77,7 +77,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private void OnSessionSelected(ChatSession session)
     {
-        var chatVm = new ChatViewModel(_claudeProcess, _sessionService);
+        var chatVm = new ChatViewModel(_claudeProcess, _sessionService, _settingsService);
         chatVm.LoadSession(session);
         CurrentPage = chatVm;
     }

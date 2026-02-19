@@ -1,5 +1,6 @@
 using System;
 using System.Collections.ObjectModel;
+using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -23,6 +24,19 @@ public partial class SessionListViewModel : ViewModelBase
     public SessionListViewModel(ISessionService sessionService)
     {
         _sessionService = sessionService;
+        _sessionService.SessionSaved += OnSessionSaved;
+    }
+
+    private void OnSessionSaved(ChatSession session)
+    {
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            var existing = Sessions.FirstOrDefault(s => s.Session.Id == session.Id);
+            if (existing != null)
+                Sessions.Remove(existing);
+
+            Sessions.Insert(0, new SessionItemViewModel(session));
+        });
     }
 
     [RelayCommand]
