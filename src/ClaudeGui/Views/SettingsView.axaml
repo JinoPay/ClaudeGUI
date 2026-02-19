@@ -88,6 +88,14 @@
                                HorizontalAlignment="Stretch"/>
             </StackPanel>
 
+            <!-- Worktree Base Path -->
+            <StackPanel Spacing="4">
+                <TextBlock Text="워크트리 기본 경로" FontWeight="SemiBold"/>
+                <TextBlock Text="비어있으면 레포 옆에 생성됩니다." FontSize="11" Opacity="0.5"/>
+                <TextBox Text="{Binding WorktreeBasePath}"
+                         Watermark="예: C:\Users\사용자\.ClaudeGui\worktrees"/>
+            </StackPanel>
+
             <!-- Save Button -->
             <Button Content="저장"
                     Command="{Binding SaveCommand}"

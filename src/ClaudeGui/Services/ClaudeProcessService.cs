@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
@@ -14,6 +15,8 @@ public class ClaudeProcessService : IClaudeProcessService, IDisposable
 {
     private readonly ISettingsService _settings;
     private Process? _currentProcess;
+    private StreamWriter? _stdinWriter;
+    private readonly SemaphoreSlim _stdinLock = new(1, 1);
     private CancellationTokenSource? _processCts;
 
     public bool IsRunning => _currentProcess is { HasExited: false };
@@ -77,8 +80,12 @@ public class ClaudeProcessService : IClaudeProcessService, IDisposable
             yield break;
         }
 
-        // Close stdin immediately so CLI doesn't wait for interactive input
-        try { process.StandardInput.Close(); } catch { /* ignore */ }
+        // Keep stdin open for bidirectional communication (stream-json input format).
+        // This allows us to respond to AskUserQuestion and permission requests.
+        _stdinWriter = new StreamWriter(process.StandardInput.BaseStream, Encoding.UTF8)
+        {
+            AutoFlush = true
+        };
 
         // Drain stderr asynchronously to prevent buffer deadlock
         var stderrBuilder = new StringBuilder();
@@ -136,6 +143,9 @@ public class ClaudeProcessService : IClaudeProcessService, IDisposable
             }
         }
 
+        // Clean up stdin
+        CloseStdin();
+
         // Wait for stderr drain to complete
         try { await stderrTask; } catch { /* ignore */ }
 
@@ -166,9 +176,27 @@ public class ClaudeProcessService : IClaudeProcessService, IDisposable
         Interlocked.CompareExchange(ref _currentProcess, null, process);
     }
 
+    public async Task SendStdinMessageAsync(string jsonLine)
+    {
+        await _stdinLock.WaitAsync();
+        try
+        {
+            if (_stdinWriter != null && _currentProcess is { HasExited: false })
+            {
+                await _stdinWriter.WriteLineAsync(jsonLine);
+                await _stdinWriter.FlushAsync();
+            }
+        }
+        finally
+        {
+            _stdinLock.Release();
+        }
+    }
+
     public void CancelCurrentProcess()
     {
         _processCts?.Cancel();
+        CloseStdin();
         var process = Interlocked.Exchange(ref _currentProcess, null);
         if (process is { HasExited: false })
         {
@@ -187,6 +215,17 @@ public class ClaudeProcessService : IClaudeProcessService, IDisposable
     {
         CancelCurrentProcess();
         _processCts?.Dispose();
+        _stdinLock.Dispose();
+    }
+
+    private void CloseStdin()
+    {
+        try
+        {
+            _stdinWriter?.Close();
+            _stdinWriter = null;
+        }
+        catch { /* ignore */ }
     }
 
     private string BuildArguments(string prompt, string? sessionId, bool continueSession, ClaudeProcessOptions? options = null)
@@ -199,6 +238,7 @@ public class ClaudeProcessService : IClaudeProcessService, IDisposable
         sb.Append(" --output-format stream-json");
         sb.Append(" --verbose");
         sb.Append(" --include-partial-messages");
+        sb.Append(" --input-format stream-json");
 
         if (continueSession)
         {

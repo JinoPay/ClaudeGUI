@@ -164,6 +164,19 @@ public partial class WorkspaceListViewModel : ViewModelBase
         SelectedSession = item;
     }
 
+    /// <summary>
+    /// Move a session from its current workspace to a target workspace.
+    /// </summary>
+    public async Task MoveSessionToWorkspaceAsync(SessionItemViewModel session, WorkspaceItemViewModel targetWorkspace)
+    {
+        if (session.Session.WorkspaceId == targetWorkspace.Workspace.Id)
+            return; // Already in this workspace
+
+        session.Session.WorkspaceId = targetWorkspace.Workspace.Id;
+        await _sessionService.SaveSessionAsync(session.Session);
+        await LoadAsync();
+    }
+
     private void OnWorkspaceSaved(Workspace workspace)
     {
         Avalonia.Threading.Dispatcher.UIThread.Post(() => _ = LoadAsync());

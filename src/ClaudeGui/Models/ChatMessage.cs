@@ -13,6 +13,7 @@ public enum MessageRole
 public class ToolUseInfo
 {
     public string ToolName { get; set; } = string.Empty;
+    public string? ToolUseId { get; set; }
     public string Input { get; set; } = string.Empty;
     public string? Output { get; set; }
 }

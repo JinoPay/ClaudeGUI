@@ -15,4 +15,10 @@ public class AppSettings
     public double? MaxBudgetUsd { get; set; }
     public string Language { get; set; } = "ko";
     public string? LastActiveWorkspaceId { get; set; }
+    /// <summary>
+    /// Base path for creating git worktrees.
+    /// If null, uses the default pattern: {parent-dir}/{repo-name}-{branch-name}
+    /// If set, uses: {WorktreeBasePath}/{repo-name}-{branch-name}
+    /// </summary>
+    public string? WorktreeBasePath { get; set; }
 }

@@ -21,12 +21,14 @@ public class WorkspaceService : IWorkspaceService
     };
 
     private readonly IGitService _gitService;
+    private readonly ISettingsService _settingsService;
 
     public event Action<Workspace>? WorkspaceSaved;
 
-    public WorkspaceService(IGitService gitService)
+    public WorkspaceService(IGitService gitService, ISettingsService settingsService)
     {
         _gitService = gitService;
+        _settingsService = settingsService;
         Directory.CreateDirectory(WorkspacesDirectory);
     }
 
@@ -87,8 +89,26 @@ public class WorkspaceService : IWorkspaceService
         if (!parent.IsGitRepo)
             throw new InvalidOperationException("Git 저장소가 아닌 워크스페이스에는 워크트리를 추가할 수 없습니다.");
 
-        var worktreePath = targetPath
-            ?? Path.Combine(Path.GetDirectoryName(parent.RootPath)!, $"{Path.GetFileName(parent.RootPath)}-{branchName}");
+        string worktreePath;
+        if (targetPath != null)
+        {
+            worktreePath = targetPath;
+        }
+        else
+        {
+            var repoName = Path.GetFileName(parent.RootPath);
+            var folderName = $"{repoName}-{branchName}";
+            var basePath = _settingsService.Current.WorktreeBasePath;
+            if (!string.IsNullOrWhiteSpace(basePath))
+            {
+                Directory.CreateDirectory(basePath);
+                worktreePath = Path.Combine(basePath, folderName);
+            }
+            else
+            {
+                worktreePath = Path.Combine(Path.GetDirectoryName(parent.RootPath)!, folderName);
+            }
+        }
 
         var success = await _gitService.AddWorktreeAsync(parent.RootPath, worktreePath, branchName);
         if (!success)

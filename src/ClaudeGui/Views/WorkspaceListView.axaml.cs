@@ -1,7 +1,10 @@
 using System;
 using System.Linq;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using ClaudeGui.ViewModels;
 
@@ -9,9 +12,21 @@ namespace ClaudeGui.Views;
 
 public partial class WorkspaceListView : UserControl
 {
+    // Drag-and-drop state
+    private Point _dragStartPoint;
+    private bool _isDragging;
+    private SessionItemViewModel? _draggedSession;
+    private const double DragDeadZone = 10;
+
     public WorkspaceListView()
     {
         InitializeComponent();
+
+        // Register DragDrop handlers at the UserControl level — they'll fire for any
+        // child Border with DragDrop.AllowDrop="True"
+        AddHandler(DragDrop.DragOverEvent, OnWorkspaceDragOver);
+        AddHandler(DragDrop.DragLeaveEvent, OnWorkspaceDragLeave);
+        AddHandler(DragDrop.DropEvent, OnWorkspaceDrop);
     }
 
     private async void OnAddWorkspaceClick(object? sender, RoutedEventArgs e)
@@ -37,11 +52,9 @@ public partial class WorkspaceListView : UserControl
         if (sender is not MenuItem menuItem) return;
         if (DataContext is not WorkspaceListViewModel vm) return;
 
-        // Find the WorkspaceItemViewModel from the DataContext of the context menu's target
         var workspace = FindWorkspaceFromMenuItem(menuItem);
         if (workspace == null || !workspace.IsGitRepo) return;
 
-        // Show a simple dialog to pick a branch
         var dialog = new Window
         {
             Title = "워크트리 추가 - 브랜치 선택",
@@ -119,7 +132,6 @@ public partial class WorkspaceListView : UserControl
             }
             catch (Exception ex)
             {
-                // Show error (simple approach)
                 var errorDialog = new Window
                 {
                     Title = "오류",
@@ -165,7 +177,6 @@ public partial class WorkspaceListView : UserControl
         if (sender is not MenuItem menuItem) return;
         if (DataContext is not WorkspaceListViewModel vm) return;
 
-        // The DataContext of the MenuItem's parent Button has the SessionItemViewModel
         var sessionItem = FindSessionFromMenuItem(menuItem);
         if (sessionItem != null)
         {
@@ -185,9 +196,97 @@ public partial class WorkspaceListView : UserControl
         }
     }
 
+    // === Drag-and-Drop: Session PointerPressed/Moved ===
+
+    private void OnSessionPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is Button button && button.DataContext is SessionItemViewModel session)
+        {
+            _dragStartPoint = e.GetPosition(this);
+            _isDragging = false;
+            _draggedSession = session;
+        }
+    }
+
+    private async void OnSessionPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (_draggedSession == null || _isDragging) return;
+
+        var currentPos = e.GetPosition(this);
+        var delta = currentPos - _dragStartPoint;
+
+        // Dead zone to avoid accidental drags
+        if (Math.Abs(delta.X) > DragDeadZone || Math.Abs(delta.Y) > DragDeadZone)
+        {
+            _isDragging = true;
+
+            var data = new DataObject();
+            data.Set("SessionItem", _draggedSession);
+
+            await DragDrop.DoDragDrop(e, data, DragDropEffects.Move);
+
+            _isDragging = false;
+            _draggedSession = null;
+        }
+    }
+
+    // === Drag-and-Drop: Workspace drop handlers ===
+
+    private void OnWorkspaceDragOver(object? sender, DragEventArgs e)
+    {
+        e.DragEffects = DragDropEffects.None;
+
+        if (!e.Data.Contains("SessionItem")) return;
+
+        var session = e.Data.Get("SessionItem") as SessionItemViewModel;
+        if (session == null) return;
+
+        // Find target workspace from the visual tree
+        var targetWorkspace = FindWorkspaceFromVisualSource(e.Source as Control);
+        if (targetWorkspace == null) return;
+
+        // Don't allow drop to same workspace
+        if (session.Session.WorkspaceId == targetWorkspace.Workspace.Id)
+            return;
+
+        e.DragEffects = DragDropEffects.Move;
+    }
+
+    private void OnWorkspaceDragLeave(object? sender, DragEventArgs e)
+    {
+        // No visual feedback needed - Avalonia handles cursor changes
+    }
+
+    private async void OnWorkspaceDrop(object? sender, DragEventArgs e)
+    {
+        if (!e.Data.Contains("SessionItem")) return;
+        if (DataContext is not WorkspaceListViewModel vm) return;
+
+        var session = e.Data.Get("SessionItem") as SessionItemViewModel;
+        var targetWorkspace = FindWorkspaceFromVisualSource(e.Source as Control);
+
+        if (session != null && targetWorkspace != null)
+        {
+            await vm.MoveSessionToWorkspaceAsync(session, targetWorkspace);
+        }
+    }
+
+    /// <summary>
+    /// Walk up the visual tree from the drop target to find a WorkspaceItemViewModel in the DataContext.
+    /// </summary>
+    private static WorkspaceItemViewModel? FindWorkspaceFromVisualSource(Control? control)
+    {
+        while (control != null)
+        {
+            if (control.DataContext is WorkspaceItemViewModel ws)
+                return ws;
+            control = control.Parent as Control;
+        }
+        return null;
+    }
+
     private static WorkspaceItemViewModel? FindWorkspaceFromMenuItem(MenuItem menuItem)
     {
-        // Walk up the visual tree to find the DataContext
         if (menuItem.Parent is ContextMenu contextMenu && contextMenu.DataContext is WorkspaceItemViewModel wsVm)
             return wsVm;
         return null;

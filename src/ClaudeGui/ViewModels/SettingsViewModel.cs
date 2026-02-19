@@ -42,6 +42,9 @@ public partial class SettingsViewModel : ViewModelBase
     private string _language;
 
     [ObservableProperty]
+    private string? _worktreeBasePath;
+
+    [ObservableProperty]
     private string? _statusMessage;
 
     public List<string> ThemeOptions { get; } = new() { "Default", "Dark", "Light" };
@@ -62,6 +65,7 @@ public partial class SettingsViewModel : ViewModelBase
         _maxTurns = s.MaxTurns;
         _maxBudgetUsd = s.MaxBudgetUsd;
         _language = s.Language;
+        _worktreeBasePath = s.WorktreeBasePath;
     }
 
     [RelayCommand]
@@ -79,6 +83,7 @@ public partial class SettingsViewModel : ViewModelBase
         s.MaxTurns = MaxTurns;
         s.MaxBudgetUsd = MaxBudgetUsd;
         s.Language = Language;
+        s.WorktreeBasePath = string.IsNullOrWhiteSpace(WorktreeBasePath) ? null : WorktreeBasePath.Trim();
         await _settingsService.SaveAsync();
 
         // Apply theme change immediately

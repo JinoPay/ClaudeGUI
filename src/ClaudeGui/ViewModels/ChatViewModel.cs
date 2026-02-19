@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -18,6 +19,11 @@ public partial class ChatViewModel : ViewModelBase
     private readonly IWorkspaceService _workspaceService;
     private ChatSession _session;
     private string _toolInputAccumulator = string.Empty;
+    private string? _currentToolUseId;
+    private string? _currentToolName;
+
+    // Task (SubAgent) tracking: a stack to handle nested tasks
+    private readonly Stack<TaskInfoViewModel> _taskStack = new();
 
     [ObservableProperty]
     private ObservableCollection<ChatMessageViewModel> _messages = new();
@@ -133,12 +139,17 @@ public partial class ChatViewModel : ViewModelBase
         var assistantMsg = new ChatMessage { Role = MessageRole.Assistant, IsStreaming = true };
         _session.Messages.Add(assistantMsg);
         var assistantVm = new ChatMessageViewModel(assistantMsg);
+        // Subscribe to answer events
+        assistantVm.QuestionAnsweredEvent += OnQuestionAnsweredEvent;
         Messages.Add(assistantVm);
 
         IsProcessing = true;
         _toolInputAccumulator = string.Empty;
+        _currentToolUseId = null;
+        _currentToolName = null;
+        _taskStack.Clear();
 
-        using var timeoutCts = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        using var timeoutCts = new CancellationTokenSource(TimeSpan.FromMinutes(15));
 
         try
         {
@@ -171,7 +182,13 @@ public partial class ChatViewModel : ViewModelBase
         }
         finally
         {
+            assistantVm.QuestionAnsweredEvent -= OnQuestionAnsweredEvent;
             assistantVm.FinishStreaming();
+            // Complete any remaining tasks
+            while (_taskStack.Count > 0)
+            {
+                _taskStack.Pop().Complete("[세션 종료]");
+            }
             IsProcessing = false;
             _session.UpdatedAt = DateTime.UtcNow;
             await _sessionService.SaveSessionAsync(_session);
@@ -182,6 +199,34 @@ public partial class ChatViewModel : ViewModelBase
     private void CancelGeneration()
     {
         _claude.CancelCurrentProcess();
+    }
+
+    /// <summary>
+    /// Called when user answers an AskUserQuestion. Sends the response back to CLI via stdin.
+    /// </summary>
+    private async void OnQuestionAnsweredEvent(string toolUseId, string answersJson)
+    {
+        try
+        {
+            // Parse answers from JSON
+            var answers = JsonSerializer.Deserialize<Dictionary<string, string>>(answersJson)
+                          ?? new Dictionary<string, string>();
+
+            // Build the response JSON for the CLI's stdin (stream-json format)
+            var responseObj = new
+            {
+                type = "tool_result",
+                tool_use_id = toolUseId,
+                content = JsonSerializer.Serialize(new { answers })
+            };
+
+            var json = JsonSerializer.Serialize(responseObj);
+            await _claude.SendStdinMessageAsync(json);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"응답 전송 오류: {ex.Message}";
+        }
     }
 
     private void ProcessStreamEvent(ClaudeStreamEvent evt, ChatMessageViewModel assistantVm)
@@ -200,7 +245,12 @@ public partial class ChatViewModel : ViewModelBase
                     foreach (var c in contentList)
                     {
                         if (c.Type == "text" && c.Text != null)
-                            assistantVm.AppendContent(c.Text);
+                        {
+                            if (_taskStack.Count > 0)
+                                _taskStack.Peek().AppendContent(c.Text);
+                            else
+                                assistantVm.AppendContent(c.Text);
+                        }
                     }
                 }
                 break;
@@ -212,18 +262,57 @@ public partial class ChatViewModel : ViewModelBase
 
             case "tool_use":
             {
+                // Check if this is an AskUserQuestion tool
+                if (evt.Name == "AskUserQuestion" && evt.Input.HasValue)
+                {
+                    HandleAskUserQuestion(evt, assistantVm);
+                    break;
+                }
+
+                // Check if this is a Task (SubAgent) tool
+                if (evt.Name == "Task" && evt.Input.HasValue)
+                {
+                    HandleTaskStart(evt, assistantVm);
+                    break;
+                }
+
+                // Regular tool
                 var toolInfo = new ToolUseInfo
                 {
                     ToolName = evt.Name ?? "Unknown",
+                    ToolUseId = evt.ToolUseId,
                     Input = evt.Input?.ToString() ?? ""
                 };
-                assistantVm.AddToolUse(toolInfo);
+
+                if (_taskStack.Count > 0)
+                    _taskStack.Peek().AddInnerToolUse(toolInfo);
+                else
+                    assistantVm.AddToolUse(toolInfo);
                 break;
             }
 
             case "tool_result":
-                assistantVm.UpdateLastToolResult(evt.Output);
+            {
+                // Check if this result is for a Task
+                if (_taskStack.Count > 0 && evt.ToolUseId == _taskStack.Peek().ToolUseId)
+                {
+                    var task = _taskStack.Pop();
+                    if (evt.IsError == true)
+                        task.SetError(evt.Output);
+                    else
+                        task.Complete(evt.Output);
+                }
+                else if (_taskStack.Count > 0)
+                {
+                    // Inner tool result within a task
+                    _taskStack.Peek().UpdateLastInnerToolResult(evt.Output);
+                }
+                else
+                {
+                    assistantVm.UpdateLastToolResult(evt.Output);
+                }
                 break;
+            }
 
             case "result":
                 if (evt.TotalCostUsd.HasValue)
@@ -231,6 +320,79 @@ public partial class ChatViewModel : ViewModelBase
                 if (evt.IsError == true && evt.ResultText != null)
                     ErrorMessage = evt.ResultText;
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Handle a Task (SubAgent) tool_use event.
+    /// </summary>
+    private void HandleTaskStart(ClaudeStreamEvent evt, ChatMessageViewModel assistantVm)
+    {
+        try
+        {
+            var inputJson = evt.Input?.GetRawText() ?? "{}";
+            var jsonOpts = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+            using var doc = JsonDocument.Parse(inputJson);
+            var root = doc.RootElement;
+
+            var subagentType = root.TryGetProperty("subagent_type", out var st) ? st.GetString() ?? "" : "";
+            var description = root.TryGetProperty("description", out var desc) ? desc.GetString() ?? "" : "";
+            var prompt = root.TryGetProperty("prompt", out var p) ? p.GetString() ?? "" : "";
+
+            var taskInfo = new TaskInfo
+            {
+                ToolUseId = evt.ToolUseId ?? string.Empty,
+                SubagentType = subagentType,
+                Description = description,
+                Prompt = prompt,
+                Status = Models.TaskStatus.Running
+            };
+
+            var taskVm = new TaskInfoViewModel(taskInfo);
+            _taskStack.Push(taskVm);
+            assistantVm.Tasks.Add(taskVm);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Task 파싱 오류: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// Handle AskUserQuestion tool_use event by parsing questions and showing UI.
+    /// </summary>
+    private void HandleAskUserQuestion(ClaudeStreamEvent evt, ChatMessageViewModel assistantVm)
+    {
+        try
+        {
+            var toolUseId = evt.ToolUseId ?? string.Empty;
+            var inputJson = evt.Input?.GetRawText() ?? "{}";
+            var data = JsonSerializer.Deserialize<AskUserQuestionData>(inputJson, new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true
+            });
+
+            if (data?.Questions != null && data.Questions.Count > 0)
+            {
+                // Re-subscribe event handler since ShowUserQuestion sets up new question VMs
+                assistantVm.QuestionAnsweredEvent -= OnQuestionAnsweredEvent;
+                assistantVm.QuestionAnsweredEvent += OnQuestionAnsweredEvent;
+
+                assistantVm.ShowUserQuestion(toolUseId, data);
+
+                // Show a tool usage entry for display
+                var toolInfo = new ToolUseInfo
+                {
+                    ToolName = "AskUserQuestion",
+                    ToolUseId = toolUseId,
+                    Input = $"질문 {data.Questions.Count}개"
+                };
+                assistantVm.AddToolUse(toolInfo);
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"AskUserQuestion 파싱 오류: {ex.Message}";
         }
     }
 
@@ -243,7 +405,10 @@ public partial class ChatViewModel : ViewModelBase
             case "content_block_delta":
                 if (detail.Delta?.Type == "text_delta" && detail.Delta.Text != null)
                 {
-                    assistantVm.AppendContent(detail.Delta.Text);
+                    if (_taskStack.Count > 0)
+                        _taskStack.Peek().AppendContent(detail.Delta.Text);
+                    else
+                        assistantVm.AppendContent(detail.Delta.Text);
                 }
                 else if (detail.Delta?.Type == "input_json_delta" && detail.Delta.PartialJson != null)
                 {
@@ -255,30 +420,145 @@ public partial class ChatViewModel : ViewModelBase
                 if (detail.ContentBlock?.Type == "tool_use")
                 {
                     _toolInputAccumulator = string.Empty;
-                    var toolInfo = new ToolUseInfo
+                    _currentToolUseId = detail.ContentBlock.Id;
+                    _currentToolName = detail.ContentBlock.Name;
+
+                    // Don't add tool_use entry yet for Task — we'll handle it in content_block_stop
+                    if (_currentToolName != "Task" && _currentToolName != "AskUserQuestion")
                     {
-                        ToolName = detail.ContentBlock.Name ?? "Unknown",
-                        Input = ""
-                    };
-                    assistantVm.AddToolUse(toolInfo);
+                        var toolInfo = new ToolUseInfo
+                        {
+                            ToolName = detail.ContentBlock.Name ?? "Unknown",
+                            ToolUseId = detail.ContentBlock.Id,
+                            Input = ""
+                        };
+
+                        if (_taskStack.Count > 0)
+                            _taskStack.Peek().AddInnerToolUse(toolInfo);
+                        else
+                            assistantVm.AddToolUse(toolInfo);
+                    }
                 }
                 break;
 
             case "content_block_stop":
-                if (_toolInputAccumulator.Length > 0 && assistantVm.ToolUsages.Count > 0)
+                if (_toolInputAccumulator.Length > 0)
                 {
-                    var lastTool = assistantVm.ToolUsages[assistantVm.ToolUsages.Count - 1];
-                    lastTool.Input = _toolInputAccumulator;
-                    assistantVm.ToolUsages[assistantVm.ToolUsages.Count - 1] = lastTool;
+                    // Handle Task tool accumulated via streaming
+                    if (_currentToolName == "Task")
+                    {
+                        TryHandleStreamedTask(_currentToolUseId, _toolInputAccumulator, assistantVm);
+                    }
+                    else if (_currentToolName == "AskUserQuestion")
+                    {
+                        var toolInfo = new ToolUseInfo
+                        {
+                            ToolName = "AskUserQuestion",
+                            ToolUseId = _currentToolUseId,
+                            Input = _toolInputAccumulator
+                        };
+                        TryHandleStreamedAskUserQuestion(toolInfo, assistantVm);
+                    }
+                    else
+                    {
+                        // Update the last tool's input
+                        if (_taskStack.Count > 0)
+                        {
+                            var task = _taskStack.Peek();
+                            if (task.InnerToolUsages.Count > 0)
+                            {
+                                var last = task.InnerToolUsages[task.InnerToolUsages.Count - 1];
+                                last.Input = _toolInputAccumulator;
+                                task.InnerToolUsages[task.InnerToolUsages.Count - 1] = last;
+                            }
+                        }
+                        else if (assistantVm.ToolUsages.Count > 0)
+                        {
+                            var lastTool = assistantVm.ToolUsages[assistantVm.ToolUsages.Count - 1];
+                            lastTool.Input = _toolInputAccumulator;
+                            assistantVm.ToolUsages[assistantVm.ToolUsages.Count - 1] = lastTool;
+                        }
+                    }
+
                     _toolInputAccumulator = string.Empty;
                 }
+                _currentToolUseId = null;
+                _currentToolName = null;
                 break;
 
             case "message_start":
             case "message_delta":
             case "message_stop":
-                // These are message-level events; no action needed for content display
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Handle Task tool that arrived via streaming content_block events.
+    /// </summary>
+    private void TryHandleStreamedTask(string? toolUseId, string inputJson, ChatMessageViewModel assistantVm)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(inputJson);
+            var root = doc.RootElement;
+
+            var subagentType = root.TryGetProperty("subagent_type", out var st) ? st.GetString() ?? "" : "";
+            var description = root.TryGetProperty("description", out var desc) ? desc.GetString() ?? "" : "";
+            var prompt = root.TryGetProperty("prompt", out var p) ? p.GetString() ?? "" : "";
+
+            var taskInfo = new TaskInfo
+            {
+                ToolUseId = toolUseId ?? string.Empty,
+                SubagentType = subagentType,
+                Description = description,
+                Prompt = prompt,
+                Status = Models.TaskStatus.Running
+            };
+
+            var taskVm = new TaskInfoViewModel(taskInfo);
+            _taskStack.Push(taskVm);
+            assistantVm.Tasks.Add(taskVm);
+        }
+        catch
+        {
+            // Not a valid Task JSON, ignore
+        }
+    }
+
+    /// <summary>
+    /// Handle AskUserQuestion that arrived via streaming content_block events.
+    /// </summary>
+    private void TryHandleStreamedAskUserQuestion(ToolUseInfo toolInfo, ChatMessageViewModel assistantVm)
+    {
+        try
+        {
+            var data = JsonSerializer.Deserialize<AskUserQuestionData>(toolInfo.Input, new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true
+            });
+
+            if (data?.Questions != null && data.Questions.Count > 0)
+            {
+                var toolUseId = toolInfo.ToolUseId ?? string.Empty;
+
+                assistantVm.QuestionAnsweredEvent -= OnQuestionAnsweredEvent;
+                assistantVm.QuestionAnsweredEvent += OnQuestionAnsweredEvent;
+
+                assistantVm.ShowUserQuestion(toolUseId, data);
+
+                // Also add as regular tool display entry
+                assistantVm.AddToolUse(new ToolUseInfo
+                {
+                    ToolName = "AskUserQuestion",
+                    ToolUseId = toolUseId,
+                    Input = $"질문 {data.Questions.Count}개"
+                });
+            }
+        }
+        catch
+        {
+            // Not valid AskUserQuestion JSON, ignore
         }
     }
 }

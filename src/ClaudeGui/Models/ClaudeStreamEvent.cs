@@ -24,6 +24,9 @@ public class ClaudeStreamEvent
     [JsonPropertyName("content")]
     public List<StreamContent>? Content { get; set; }
 
+    [JsonPropertyName("tool_use_id")]
+    public string? ToolUseId { get; set; }
+
     [JsonPropertyName("name")]
     public string? Name { get; set; }
 
@@ -59,6 +62,9 @@ public class StreamContent
 {
     [JsonPropertyName("type")]
     public string Type { get; set; } = string.Empty;
+
+    [JsonPropertyName("id")]
+    public string? Id { get; set; }
 
     [JsonPropertyName("text")]
     public string? Text { get; set; }

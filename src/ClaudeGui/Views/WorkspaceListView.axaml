@@ -24,7 +24,8 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="vm:WorkspaceItemViewModel">
                             <Border Margin="0,2" CornerRadius="6"
-                                    Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
+                                    Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}"
+                                    DragDrop.AllowDrop="True">
                                 <Border.ContextMenu>
                                     <ContextMenu>
                                         <MenuItem Header="워크트리 추가"
@@ -86,7 +87,9 @@
                                                                 Background="Transparent"
                                                                 Padding="8,4" Margin="0,1"
                                                                 Opacity="{Binding DisplayOpacity}"
-                                                                Click="OnSessionClick">
+                                                                Click="OnSessionClick"
+                                                                PointerPressed="OnSessionPointerPressed"
+                                                                PointerMoved="OnSessionPointerMoved">
                                                             <Button.ContextMenu>
                                                                 <ContextMenu>
                                                                     <MenuItem Header="{Binding ArchiveMenuText}"
@@ -115,7 +118,8 @@
                                                         <Border Margin="0,4,0,0" Padding="4"
                                                                 CornerRadius="4"
                                                                 BorderThickness="1,0,0,0"
-                                                                BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}">
+                                                                BorderBrush="{DynamicResource SystemControlForegroundBaseMediumLowBrush}"
+                                                                DragDrop.AllowDrop="True">
                                                             <Border.ContextMenu>
                                                                 <ContextMenu>
                                                                     <MenuItem Header="삭제"
@@ -154,7 +158,9 @@
                                                                                         Background="Transparent"
                                                                                         Padding="8,3" Margin="0,1"
                                                                                         Opacity="{Binding DisplayOpacity}"
-                                                                                        Click="OnSessionClick">
+                                                                                        Click="OnSessionClick"
+                                                                                        PointerPressed="OnSessionPointerPressed"
+                                                                                        PointerMoved="OnSessionPointerMoved">
                                                                                     <Button.ContextMenu>
                                                                                         <ContextMenu>
                                                                                             <MenuItem Header="{Binding ArchiveMenuText}"

@@ -3,6 +3,7 @@
              xmlns:vm="using:ClaudeGui.ViewModels"
              xmlns:conv="using:ClaudeGui.Converters"
              xmlns:ctrl="using:ClaudeGui.Controls"
+             xmlns:md="https://github.com/whistyun/Markdown.Avalonia"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
@@ -11,6 +12,7 @@
 
     <UserControl.Resources>
         <conv:MessageBackgroundConverter x:Key="MessageBgConverter"/>
+        <conv:BoolToSelectedBrushConverter x:Key="SelectedBrushConverter"/>
     </UserControl.Resources>
 
     <DockPanel>
@@ -103,9 +105,14 @@
                                     </TextBlock.Text>
                                 </TextBlock>
 
-                                <!-- Content -->
+                                <!-- Content: plain text during streaming or for user messages -->
                                 <SelectableTextBlock Text="{Binding Content}"
-                                                    TextWrapping="Wrap"/>
+                                                    TextWrapping="Wrap"
+                                                    IsVisible="{Binding !IsMarkdownReady}"/>
+
+                                <!-- Content: markdown rendered after streaming completes (assistant only) -->
+                                <md:MarkdownScrollViewer Markdown="{Binding Content}"
+                                                        IsVisible="{Binding IsMarkdownReady}"/>
 
                                 <!-- Tool usage expanders -->
                                 <ItemsControl ItemsSource="{Binding ToolUsages}" Margin="0,8,0,0">
@@ -136,6 +143,169 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
+
+                                <!-- Task (SubAgent) UI -->
+                                <ItemsControl ItemsSource="{Binding Tasks}" Margin="0,8,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="vm:TaskInfoViewModel">
+                                            <Border Margin="0,4"
+                                                    Padding="0"
+                                                    CornerRadius="8"
+                                                    BorderThickness="2"
+                                                    BorderBrush="#FF9B59B6"
+                                                    Background="#0D9B59B6">
+                                                <Expander IsExpanded="{Binding IsExpanded}" Padding="10,6">
+                                                    <Expander.Header>
+                                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                                            <TextBlock Text="{Binding StatusIcon}" FontSize="14"/>
+                                                            <Border Background="#339B59B6" CornerRadius="4" Padding="6,2">
+                                                                <TextBlock Text="Task" FontSize="11" FontWeight="Bold"/>
+                                                            </Border>
+                                                            <Border Background="#229B59B6" CornerRadius="4" Padding="6,2"
+                                                                    IsVisible="{Binding SubagentType, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                                <TextBlock Text="{Binding SubagentType}" FontSize="11" Opacity="0.8"/>
+                                                            </Border>
+                                                            <TextBlock Text="{Binding Description}"
+                                                                       FontWeight="SemiBold" FontSize="12"
+                                                                       TextTrimming="CharacterEllipsis"
+                                                                       VerticalAlignment="Center"/>
+                                                            <!-- Running indicator -->
+                                                            <ProgressBar IsIndeterminate="True" Width="40" Height="3"
+                                                                         IsVisible="{Binding IsRunning}"
+                                                                         VerticalAlignment="Center"/>
+                                                        </StackPanel>
+                                                    </Expander.Header>
+
+                                                    <StackPanel Margin="4,4,4,4" Spacing="4">
+                                                        <!-- Task prompt (truncated) -->
+                                                        <TextBlock Text="{Binding Prompt}"
+                                                                   FontSize="11" Opacity="0.6"
+                                                                   TextWrapping="Wrap"
+                                                                   MaxLines="3"
+                                                                   TextTrimming="CharacterEllipsis"/>
+
+                                                        <!-- Task content/output (markdown) -->
+                                                        <md:MarkdownScrollViewer Markdown="{Binding Content}"
+                                                                                 IsVisible="{Binding Content, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                                                 MaxHeight="400"/>
+
+                                                        <!-- Inner tool usages -->
+                                                        <ItemsControl ItemsSource="{Binding InnerToolUsages}" Margin="0,4,0,0">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Expander Padding="6" Margin="0,1">
+                                                                        <Expander.Header>
+                                                                            <StackPanel Orientation="Horizontal">
+                                                                                <TextBlock Text="🔧 " FontSize="11"/>
+                                                                                <TextBlock Text="{Binding ToolName}" FontWeight="SemiBold" FontSize="11"/>
+                                                                            </StackPanel>
+                                                                        </Expander.Header>
+                                                                        <StackPanel>
+                                                                            <TextBlock Text="{Binding Input}"
+                                                                                       FontFamily="Cascadia Code,Consolas,Courier New,monospace"
+                                                                                       FontSize="10"
+                                                                                       TextWrapping="Wrap"
+                                                                                       Opacity="0.8"
+                                                                                       MaxHeight="200"/>
+                                                                            <TextBlock Text="{Binding Output}"
+                                                                                       FontFamily="Cascadia Code,Consolas,Courier New,monospace"
+                                                                                       FontSize="10"
+                                                                                       TextWrapping="Wrap"
+                                                                                       Margin="0,4,0,0"
+                                                                                       Opacity="0.6"
+                                                                                       MaxHeight="200"
+                                                                                       IsVisible="{Binding Output, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                                                        </StackPanel>
+                                                                    </Expander>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+
+                                                        <!-- Task result -->
+                                                        <TextBlock Text="{Binding Result}"
+                                                                   FontSize="11" Opacity="0.7"
+                                                                   TextWrapping="Wrap"
+                                                                   MaxLines="5"
+                                                                   IsVisible="{Binding Result, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                                    </StackPanel>
+                                                </Expander>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <!-- AskUserQuestion UI -->
+                                <Border IsVisible="{Binding HasUserQuestion}"
+                                        Margin="0,8,0,0"
+                                        Padding="12"
+                                        CornerRadius="8"
+                                        BorderThickness="2"
+                                        BorderBrush="#FF5B9BD5"
+                                        Background="#1A5B9BD5">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="❓ Claude의 질문" FontWeight="Bold" FontSize="13" Foreground="#FF5B9BD5"/>
+                                        <ItemsControl ItemsSource="{Binding UserQuestions}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate DataType="vm:UserQuestionViewModel">
+                                                    <StackPanel Margin="0,4" Spacing="6">
+                                                        <!-- Question header chip -->
+                                                        <Border Background="#335B9BD5" CornerRadius="4" Padding="6,2"
+                                                                HorizontalAlignment="Left"
+                                                                IsVisible="{Binding Header, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                            <TextBlock Text="{Binding Header}" FontSize="11" FontWeight="SemiBold"/>
+                                                        </Border>
+                                                        <!-- Question text -->
+                                                        <TextBlock Text="{Binding QuestionText}" TextWrapping="Wrap" FontSize="13"/>
+
+                                                        <!-- Option buttons -->
+                                                        <ItemsControl ItemsSource="{Binding Options}">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <WrapPanel Orientation="Horizontal"/>
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate DataType="vm:UserQuestionOptionViewModel">
+                                                                    <Button Command="{Binding SelectCommand}"
+                                                                            Margin="0,2,6,2"
+                                                                            Padding="10,6"
+                                                                            CornerRadius="6"
+                                                                            MinWidth="80"
+                                                                            Background="{Binding IsSelected, Converter={StaticResource SelectedBrushConverter}}">
+                                                                        <StackPanel>
+                                                                            <TextBlock Text="{Binding Label}"
+                                                                                       FontWeight="SemiBold"
+                                                                                       FontSize="12"/>
+                                                                            <TextBlock Text="{Binding Description}"
+                                                                                       FontSize="10"
+                                                                                       Opacity="0.6"
+                                                                                       TextWrapping="Wrap"
+                                                                                       MaxWidth="200"
+                                                                                       IsVisible="{Binding Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                                                        </StackPanel>
+                                                                    </Button>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+
+                                                        <!-- Custom input for "Other" -->
+                                                        <StackPanel IsVisible="{Binding ShowCustomInput}"
+                                                                    Orientation="Horizontal" Spacing="6"
+                                                                    Margin="0,4,0,0">
+                                                            <TextBox Text="{Binding CustomAnswer, Mode=TwoWay}"
+                                                                     Watermark="직접 입력..."
+                                                                     MinWidth="200"
+                                                                     Padding="8,4"/>
+                                                            <Button Content="확인"
+                                                                    Command="{Binding SubmitCustomAnswerCommand}"
+                                                                    Padding="12,4"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
 
                                 <!-- Streaming indicator -->
                                 <StackPanel Orientation="Horizontal"
