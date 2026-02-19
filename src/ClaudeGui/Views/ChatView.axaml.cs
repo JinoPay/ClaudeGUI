@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using ClaudeGui.ViewModels;
 
@@ -10,6 +11,7 @@ public partial class ChatView : UserControl
     public ChatView()
     {
         InitializeComponent();
+        InputTextBox.AddHandler(KeyDownEvent, OnInputKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
     }
 
     private void OnInputKeyDown(object? sender, KeyEventArgs e)

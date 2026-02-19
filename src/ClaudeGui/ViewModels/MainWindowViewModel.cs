@@ -35,14 +35,19 @@ public partial class MainWindowViewModel : ViewModelBase
 
         _sessionList = new SessionListViewModel(sessionService);
         _sessionList.SessionSelected += OnSessionSelected;
-
-        var chatVm = new ChatViewModel(claudeProcess, sessionService, settingsService);
-        _currentPage = chatVm;
     }
 
     public async Task InitializeAsync()
     {
         await _settingsService.LoadAsync();
+
+        // Create initial chat after settings are loaded so RecentDirectories are available
+        if (CurrentPage == null)
+        {
+            var chatVm = new ChatViewModel(_claudeProcess, _sessionService, _settingsService);
+            CurrentPage = chatVm;
+        }
+
         await SessionList.LoadSessions();
 
         // Check CLI availability
